@@ -1,0 +1,34 @@
+<!--
+Copyright (c) 2025 HIGH CODE LLC
+
+TentacleOS is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+TentacleOS is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+# Source provenance and notices
+
+| Component | Source / baseline | License and treatment |
+| --- | --- | --- |
+| Highboy hardware drivers and NMEA parser | High Code TentacleOS `d52521c5c0ee61c44200503ec56a3fd70c8f9728` | GPL-3.0-or-later; source and notices preserved |
+| Passive alert classifier | Quartermaster-ESP `5b8e1c594c6fb70e0b9aedc6ba84db013ef76877` | GPL-3.0; original notices retained; adapted to the current Quartermaster reference |
+| Signature research | SquachWatch-CYD by skizzophrenic, based on SquachWatch by Talking Sasquach | Original research credits retained in the import |
+| Quartermaster behavioral reference | Valleytech Custom Solutions; Quartermaster 1.5.9 `e294de051a24bdd1b1630ee45eab9400db7c3398` | AP/BLE rules, vendor rows and default PCM; exact scope in ALERTS.md |
+| Native RTL-SDR | hardcoreerik/esp-rtl-sdr `4b8499ad0c70a077587eb259a5bb02e704f8fe4f` | AGPL-3.0-only; unmodified managed dependency, source/license bundled |
+| USB Host | Espressif 1.6.0 | Apache-2.0 |
+| LVGL | v9.4.0, `c016f72d4c125098287be5e83c0f1abed4706ee5` | MIT |
+| SDL2 | 2.32.10 official MinGW development distribution | zlib |
+| ESP-IDF | v6.1 | Espressif and bundled component notices apply |
+| MinGW/GCC runtime | Bundled toolchain GCC 5.1.0 | Runtime notices and GCC Runtime Library Exception included with prepared simulator |
+| Boot and spyglass artwork | Supplied by the Quartermaster project owner | Originals preserved; firmware source notices do not reassign artwork ownership |
+
+The `ported/UPSTREAM_CREDITS.md` file is retained verbatim for provenance. It describes the broader Quartermaster-ESP project, so mentions of Arduino, M5Stack, Flipper, RadioLib and its original tone bank do not imply those components are built into this Highboy profile. This preview generates the current Cardputer default PCM at its low volume setting. The combined native P4 distribution links AGPL-3.0-only esp_rtl_sdr and carries its applicable AGPL terms as well as the preserved GPL notices. The simulator and C5 do not link that component. The Highboy source bundle contains only the vendor sources used by the dedicated profile, together with the new Quartermaster sources. The full upstream repository remains a separate development reference.
