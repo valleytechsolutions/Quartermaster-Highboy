@@ -1,0 +1,80 @@
+# Copyright (c) 2025 HIGH CODE LLC
+#
+# TentacleOS is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# TentacleOS is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
+
+name: Quartermaster Highboy
+on:
+  push:
+    branches: [quartermaster-highboy]
+    paths: ['quartermaster/**', '.github/workflows/quartermaster.yml']
+  pull_request:
+    branches: [main, dev]
+    paths: ['quartermaster/**', '.github/workflows/quartermaster.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quartermaster-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulator:
+    name: Simulator and wardrive regression checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev ninja-build
+      - name: Get pinned LVGL
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/lvgl/lvgl.git /tmp/qm-lvgl
+          git -C /tmp/qm-lvgl checkout --detach c016f72d4c125098287be5e83c0f1abed4706ee5
+      - name: Build simulator and tests
+        run: |
+          cmake -S quartermaster/sim -B quartermaster/sim/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DQM_LVGL_DIR=/tmp/qm-lvgl
+          cmake --build quartermaster/sim/build --parallel 2
+      - name: Run native and UI tests
+        run: ctest --test-dir quartermaster/sim/build --output-on-failure
+      - name: Exercise drive controls and GPS loss
+        run: |
+          quartermaster/sim/build/quartermaster_highboy_sim --headless --exercise --output exercise-sessions
+          quartermaster/sim/build/quartermaster_highboy_sim --headless --demo --gps-lost --run-ms 10000 --output no-gps-sessions
+          python3 quartermaster/tools/check_exports.py exercise-sessions
+          python3 quartermaster/tools/check_exports.py no-gps-sessions
+  firmware:
+    name: Build paired ${{ matrix.target }} firmware
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [p4, c5]
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build
+        shell: bash
+        run: |
+          . /opt/esp/idf/export.sh
+          idf.py -C quartermaster/${{ matrix.target }} build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: quartermaster-highboy-${{ matrix.target }}-hardware-unverified
+          if-no-files-found: error
+          path: |
+            quartermaster/${{ matrix.target }}/build/quartermaster_highboy_${{ matrix.target }}.bin
+            quartermaster/${{ matrix.target }}/build/quartermaster_highboy_${{ matrix.target }}.elf
+            quartermaster/${{ matrix.target }}/build/bootloader/bootloader.bin
+            quartermaster/${{ matrix.target }}/build/partition_table/partition-table.bin
+            quartermaster/${{ matrix.target }}/build/ota_data_initial.bin
+            quartermaster/${{ matrix.target }}/build/flash_args
+            quartermaster/${{ matrix.target }}/build/flasher_args.json

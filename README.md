@@ -22,6 +22,11 @@ along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 # High Boy Firmware (Beta)
 
+## Quartermaster Highboy development profile
+
+[Quartermaster Highboy](quartermaster/README.md) adds passive wardriving, UART GPS, evidence-based drive alerts and a portrait LVGL interface with a native simulator. It builds a dedicated matching P4/C5 pair. Physical validation and stock launcher integration are pending; see the [profile guide](quartermaster/README.md) and [contribution boundary](quartermaster/docs/UPSTREAM.md).
+
+
 [![License](https://img.shields.io/github/license/HighCodeh/TentacleOS)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/HighCodeh/TentacleOS)](https://github.com/HighCodeh/TentacleOS/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/HighCodeh/TentacleOS)](https://github.com/HighCodeh/TentacleOS/network/members)
