@@ -32,6 +32,11 @@ opens an eight-selection home menu adapted to the 240 × 320 display:
 the selected stock theme; the original artwork keeps its gold colors. Entry
 temporarily selects portrait and exit restores the previous orientation.
 
+The home grid uses evenly spaced icon cards, rounded eight-pixel corners and
+one-pixel borders. The selected card uses the theme accent without changing its
+size. Settings and Keys share aligned title/detail rows and the same border
+treatment. The compact header and alert footer stay visible during navigation.
+
 | Selection | Current behavior |
 | --- | --- |
 | Wardrive | Start, pause/resume and save; Left/Right cycles drive, devices and GPS views |
@@ -45,7 +50,7 @@ temporarily selects portrait and exit restores the previous orientation.
 
 | Control | Behavior |
 | --- | --- |
-| Arrows on Home | Select a card in the two-column, four-row menu |
+| Arrows on Home | Select an icon card in the two-column, four-row menu |
 | OK on Home | Open the selected destination |
 | Back inside a destination | Return Home; recording and alerts continue |
 | OK on Wardrive | Start, or open save confirmation |

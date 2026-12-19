@@ -13,7 +13,9 @@
 // You should have received a copy of the GNU General Public License
 // along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
+import {icon} from './icons.mjs';
 const CONTROL=0x8b, STATUS=0x8c, POLL_MS=750;
+const HOME_ICONS=['wifi','radio','folder','lora','gpio','settings','subghz','bluetooth'];
 export const quartermasterSections=Object.freeze(['Wardrive','Recon','Logs','Radio','Hardware','Settings','Stats','Node']);
 export const quartermasterKeyLabels=Object.freeze(['WiGLE API Name','WiGLE API Token','WDGWars API Key','Wardrift API Key']);
 export const quartermasterControls=Object.freeze({start:0,stop:1,pause:2,quiet:3,baud:4});
@@ -61,9 +63,9 @@ export function createQuartermasterClient(link){
  };
 }
 export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
- const client=createQuartermasterClient(link),dialog=document.createElement('dialog');dialog.className='editor-dialog';
+ const client=createQuartermasterClient(link),dialog=document.createElement('dialog');dialog.className='editor-dialog quartermaster-dialog';
  dialog.innerHTML=`<div class="panel-head"><div><h2>Quartermaster</h2><p data-drive>Ready</p><p data-live-alert aria-live="polite"></p><p data-status role="status"></p></div></div>
- <div data-home class="toolbar">${quartermasterSections.map(name=>'<button data-nav="'+name+'">'+name+'</button>').join('')}</div>
+ <div data-home class="quartermaster-home">${quartermasterSections.map((name,index)=>'<button data-nav="'+name+'">'+icon(HOME_ICONS[index])+'<span>'+name+'</span></button>').join('')}</div>
  <section data-pane="Wardrive" hidden><h3>Wardrive</h3><dl class="details"><div><dt>Wi-Fi / BLE</dt><dd data-counts>—</dd></div><div><dt>Saved / unlocated</dt><dd data-rows>—</dd></div></dl><div class="toolbar"><button data-action="start">Start drive</button><button data-action="stop">Save & stop</button><button data-action="pause">Pause</button></div></section>
  <section data-pane="Recon" hidden><h3>Recon · Drive Alerts</h3><h4>Recent devices</h4><div data-recent></div><h4 data-alert-title>No alerts</h4><p data-alert-name></p><p data-alert-reason></p><p data-alert-detail class="muted"></p><div class="toolbar"><button data-prev>Previous alert</button><button data-next>Next alert</button></div><p class="notice">Received names and identities are evidence, not authenticated identification.</p></section>
  <section data-pane="Logs" hidden><h3>Logs</h3><p>Sessions are saved under /sdcard/quartermaster. Browse saved files with stock Storage after saving the drive.</p><p>Service uploads are not connected yet. Keys can be configured in Settings.</p></section>

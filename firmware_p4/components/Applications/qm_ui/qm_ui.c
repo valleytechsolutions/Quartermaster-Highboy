@@ -35,12 +35,25 @@
 static qm_ui_palette_t s_palette = {
     0x080808, 0x191814, 0xf5b301, 0xf7edce, 0xb6b3a9, 0x4b4030, 0xff8c42};
 static unsigned s_page_count = QM_UI_PAGES;
-#define QM_HOME_ITEMS      8U
-#define QM_SETTINGS_ITEMS  4U
-#define QM_EDITOR_COLUMNS  10U
-#define QM_EDITOR_LETTERS  40U
-#define QM_EDITOR_CONTROLS 5U
-#define QM_ALERT_NOTICE_MS 6000U
+#define QM_HOME_ITEMS        8U
+#define QM_HOME_BODY_Y       77
+#define QM_HOME_BODY_HEIGHT  199
+#define QM_HOME_CARD_HEIGHT  46
+#define QM_HOME_ROW_PITCH    51
+#define QM_MENU_RADIUS       8
+#define QM_MENU_BORDER       1
+#define QM_MENU_COLUMNS      2
+#define QM_MENU_MARGIN       12
+#define QM_MENU_COLUMN_PITCH 112
+#define QM_MENU_CARD_WIDTH   104
+#define QM_MENU_LABEL_WIDTH  88
+#define QM_HOME_ICON_Y       4
+#define QM_HOME_LABEL_Y      25
+#define QM_SETTINGS_ITEMS    4U
+#define QM_EDITOR_COLUMNS    10U
+#define QM_EDITOR_LETTERS    40U
+#define QM_EDITOR_CONTROLS   5U
+#define QM_ALERT_NOTICE_MS   6000U
 static bool s_failed, s_stock, s_drive_tabs, s_key_clear;
 static unsigned s_home_selection, s_settings_selection, s_key_selection;
 static unsigned s_editor_cursor, s_editor_map;
@@ -53,6 +66,14 @@ static lv_obj_t *s_tiles[QM_HOME_ITEMS], *s_tile_labels[QM_HOME_ITEMS];
 static lv_obj_t *s_key_labels[QM_EDITOR_LETTERS + QM_EDITOR_CONTROLS];
 static const char *const HOME_NAMES[QM_HOME_ITEMS] = {
     "Wardrive", "Recon", "Logs", "Radio", "Hardware", "Settings", "Stats", "Node"};
+static const char *const HOME_ICONS[QM_HOME_ITEMS] = {LV_SYMBOL_GPS,
+                                                      LV_SYMBOL_BELL,
+                                                      LV_SYMBOL_DIRECTORY,
+                                                      LV_SYMBOL_WIFI,
+                                                      LV_SYMBOL_USB,
+                                                      LV_SYMBOL_SETTINGS,
+                                                      LV_SYMBOL_BARS,
+                                                      LV_SYMBOL_BLUETOOTH};
 static const qm_page_t HOME_PAGES[QM_HOME_ITEMS] = {QM_PAGE_WARDRIVE,
                                                     QM_PAGE_RECON,
                                                     QM_PAGE_LOGS,
@@ -132,19 +153,64 @@ static void build_page(void) {
   memset(s_tiles, 0, sizeof(s_tiles));
   memset(s_tile_labels, 0, sizeof(s_tile_labels));
   memset(s_key_labels, 0, sizeof(s_key_labels));
-  s_body = box(s_screen, 0, QM_UI_BODY_Y, QM_UI_WIDTH, QM_UI_BODY_HEIGHT, QM_UI_BACKGROUND);
+  bool is_home = s_stock && s_page == QM_PAGE_HOME && !s_confirm;
+  if (is_home) {
+    lv_obj_add_flag(s_page_title, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_sound, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_remove_flag(s_page_title, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(s_sound, LV_OBJ_FLAG_HIDDEN);
+  }
+  s_body = box(s_screen,
+               0,
+               is_home ? QM_HOME_BODY_Y : QM_UI_BODY_Y,
+               QM_UI_WIDTH,
+               is_home ? QM_HOME_BODY_HEIGHT : QM_UI_BODY_HEIGHT,
+               QM_UI_BACKGROUND);
   if (s_body == NULL)
     return;
   if (s_stock && s_page == QM_PAGE_HOME && !s_confirm) {
     for (unsigned i = 0; i < QM_HOME_ITEMS; i++) {
-      s_tiles[i] = box(s_body, 12 + (i % 2) * 112, (i / 2) * 44, 104, 38, QM_UI_SURFACE);
+      s_tiles[i] = box(s_body,
+                       QM_MENU_MARGIN + (i % QM_MENU_COLUMNS) * QM_MENU_COLUMN_PITCH,
+                       (i / QM_MENU_COLUMNS) * QM_HOME_ROW_PITCH,
+                       QM_MENU_CARD_WIDTH,
+                       QM_HOME_CARD_HEIGHT,
+                       QM_UI_SURFACE);
       if (s_tiles[i] == NULL)
         return;
-      lv_obj_set_style_radius(s_tiles[i], 5, 0);
-      lv_obj_set_style_border_width(s_tiles[i], 1, 0);
-      s_tile_labels[i] = label(s_tiles[i], 8, 3, 88, &lv_font_montserrat_14, QM_UI_CREAM);
-      s_rows[i] = label(s_tiles[i], 8, 22, 88, &lv_font_montserrat_12, QM_UI_MUTED);
+      lv_obj_set_style_radius(s_tiles[i], QM_MENU_RADIUS, 0);
+      lv_obj_set_style_border_width(s_tiles[i], QM_MENU_BORDER, 0);
+      s_tile_labels[i] = label(s_tiles[i],
+                               QM_MENU_RADIUS,
+                               QM_HOME_LABEL_Y,
+                               QM_MENU_LABEL_WIDTH,
+                               &lv_font_montserrat_14,
+                               QM_UI_CREAM);
+      s_rows[i] = label(s_tiles[i],
+                        QM_MENU_RADIUS,
+                        QM_HOME_ICON_Y,
+                        QM_MENU_LABEL_WIDTH,
+                        &lv_font_montserrat_16,
+                        QM_UI_MUTED);
+      if (s_failed)
+        return;
+      lv_obj_set_style_text_align(s_tile_labels[i], LV_TEXT_ALIGN_CENTER, 0);
+      lv_obj_set_style_text_align(s_rows[i], LV_TEXT_ALIGN_CENTER, 0);
       text(s_tile_labels[i], HOME_NAMES[i]);
+      text(s_rows[i], HOME_ICONS[i]);
+    }
+  } else if (s_stock && !s_confirm &&
+             (s_page == QM_PAGE_SETTINGS ||
+              (s_page == QM_PAGE_KEYS && !s_key_clear && s_credentials.available))) {
+    for (unsigned i = 0; i < QM_SETTINGS_ITEMS; i++) {
+      s_tiles[i] = box(s_body, 12, i * 44, 216, 40, QM_UI_SURFACE);
+      if (s_tiles[i] == NULL)
+        return;
+      lv_obj_set_style_radius(s_tiles[i], QM_MENU_RADIUS, 0);
+      lv_obj_set_style_border_width(s_tiles[i], QM_MENU_BORDER, 0);
+      s_rows[i * 2] = label(s_tiles[i], 10, 3, 196, &lv_font_montserrat_14, QM_UI_CREAM);
+      s_rows[i * 2 + 1] = label(s_tiles[i], 10, 23, 196, &lv_font_montserrat_12, QM_UI_MUTED);
     }
   } else if (s_stock && s_page == QM_PAGE_KEY_EDITOR) {
     s_rows[0] = label(s_body, 12, 0, 216, &lv_font_montserrat_14, QM_UI_CREAM);
@@ -531,30 +597,21 @@ static bool menu_update(char *line, size_t capacity) {
   if (!s_stock)
     return false;
   if (s_page == QM_PAGE_HOME) {
-    const char *subtitles[] = {s_view.running ? (s_view.paused ? "Paused" : "Recording")
-                                              : "Start a drive",
-                               "Drive alerts",
-                               "Saved files",
-                               "LoRa / SDR",
-                               "GPS / radios",
-                               "Keys / options",
-                               "Session totals",
-                               "Not available"};
     for (unsigned i = 0; i < QM_HOME_ITEMS; i++) {
       bool selected = i == s_home_selection;
-      text(s_rows[i], subtitles[i]);
       lv_obj_set_style_border_color(
           s_tiles[i], lv_color_hex(selected ? QM_UI_GOLD : QM_UI_RULE), 0);
-      lv_obj_set_style_border_width(s_tiles[i], selected ? 2 : 1, 0);
+      lv_obj_set_style_text_color(s_rows[i], lv_color_hex(selected ? QM_UI_GOLD : QM_UI_MUTED), 0);
       lv_obj_set_style_text_color(
           s_tile_labels[i], lv_color_hex(selected ? QM_UI_GOLD : QM_UI_CREAM), 0);
     }
-    text(s_footer, "Arrows Select   OK Open   Back Exit");
+    text(s_footer, "OK Open                   Back Exit");
   } else if (s_page == QM_PAGE_SETTINGS) {
     const char *names[] = {"Keys", "GPS baud", "Alert sound", "Uploads"};
     for (unsigned i = 0; i < QM_SETTINGS_ITEMS; i++) {
-      snprintf(line, capacity, "%s %s", i == s_settings_selection ? ">" : " ", names[i]);
-      text(s_rows[i * 2], line);
+      text(s_rows[i * 2], names[i]);
+      lv_obj_set_style_border_color(
+          s_tiles[i], lv_color_hex(i == s_settings_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
       lv_obj_set_style_text_color(
           s_rows[i * 2], lv_color_hex(i == s_settings_selection ? QM_UI_GOLD : QM_UI_CREAM), 0);
     }
@@ -587,12 +644,10 @@ static bool menu_update(char *line, size_t capacity) {
       text(s_footer, "OK Remove     Back Cancel");
     } else {
       for (unsigned i = 0; i < QM_CREDENTIAL_COUNT; i++) {
-        snprintf(line,
-                 capacity,
-                 "%s %s",
-                 i == s_key_selection ? ">" : " ",
-                 qm_credentials_label((qm_credential_t)i));
-        text(s_rows[i * 2], line);
+        text(s_rows[i * 2], qm_credentials_label((qm_credential_t)i));
+        if (s_tiles[i] != NULL)
+          lv_obj_set_style_border_color(
+              s_tiles[i], lv_color_hex(i == s_key_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
         text(s_rows[i * 2 + 1], s_credentials.present & (1U << i) ? "Saved / hidden" : "Not set");
         lv_obj_set_style_text_color(
             s_rows[i * 2], lv_color_hex(i == s_key_selection ? QM_UI_GOLD : QM_UI_CREAM), 0);

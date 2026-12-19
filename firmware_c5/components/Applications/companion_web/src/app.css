@@ -76,6 +76,16 @@ nav button.selected{background:#a18aff22;color:var(--selected-text)}
 .details dt{color:var(--muted)}
 .details dd{margin:0;text-align:right;overflow-wrap:anywhere}
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.quartermaster-dialog{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.quartermaster-dialog .panel-head{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.quartermaster-home{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.quartermaster-home[hidden]{display:none}
+.quartermaster-home button{min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border-radius:12px;font-weight:500}
+.quartermaster-home .icon{width:22px;height:22px;color:var(--accent)}
+.quartermaster-dialog [data-live-alert]{color:var(--accent);margin-top:8px}
+.quartermaster-dialog [data-live-alert]:empty{display:none}
+.quartermaster-dialog [data-pane]{padding:16px 0}
+.quartermaster-dialog [data-pane] label{margin:16px 0}
 .toolbar input:not([type=checkbox]):not([type=radio]){flex:1;min-width:170px}
 .file-list{width:100%;border-collapse:collapse;font-size:13px}
 .file-list th{text-align:left;color:var(--muted);font-weight:500}

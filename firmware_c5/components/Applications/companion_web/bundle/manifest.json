@@ -1,6 +1,6 @@
 {
   "sources": {
-    "src/app.css": "ec737f0cf176d2799a49e1cbe3cbca4ff84edb07a2bc408e6dcf2e7d92f56d27",
+    "src/app.css": "1ac35f23def09ded3368a04edd4f72d718e809bb75315c1a6d7974573c812a9c",
     "src/app.mjs": "c95d3fc473a87d8b9aa96381f3e7053c1a66207e260edf27916e519eb37eac7b",
     "src/audio_spectrum.mjs": "e9cde5607fecd49aaece1a7d3b1aba13414b1c8e1c64b9356675c52f46a891fc",
     "src/badusb.mjs": "abddfca6062a96cf84c2682e2bad27cbdf44d054ae8c8a78564e6192419e49ba",
@@ -89,7 +89,7 @@
     "src/port_scanner_dialog.mjs": "cc5d15a62a74a91919f2799f80c4fab866b007954e5f94db9fc68cadfc86406a",
     "src/power_registers.mjs": "c04865bbe2f05d64577894a281d0335bf7a27652142cf9976ab226a0a27a352e",
     "src/protocol.mjs": "1fb3f39a07b18a60162bb07540d0c9b31cbbeb7c739ad9bcacf775c8e65aaa85",
-    "src/quartermaster.mjs": "4d9704e36160aa3a5dd6e8e51822ea1306164e9d85227a38e04ac0d5c021035f",
+    "src/quartermaster.mjs": "ca49192d04ef7b1df2352d2b0bfc8a52dc20e07c0569967ca8f5b72bca55cf5e",
     "src/radios.mjs": "2aed39f9d9131fbd8f09a557da9c1ab77a896de0a419478ed676ab78a9234d28",
     "src/radio_survey.mjs": "a687bcec8baefd7aaae04b12e3d1997fac3cc78b9bcfdf460f37b8c87ea80bfa",
     "src/recorder.mjs": "909b41865c96476794a2691a940f6ddf06a329bc73cb876614755a19646ee3a1",
@@ -130,7 +130,7 @@
   },
   "outputs": {
     "companion.html.gz": "6eaf822f2f3ba512e38ae0844de555c0993c99d19db0de7afa8d1bc10b8393ac",
-    "companion.css.gz": "b6aa32a90b426529f5ab4a44256d540186c614d7a0ca59f47a2c2049e3683de0",
-    "companion.js.gz": "c849c948a02a44649f23e495d0529a608ad4e6e285b7bee00611bef16a866684"
+    "companion.css.gz": "1ed82bb11e99fa67a54b44893731cd7df7d1ec507c10fe7b04a3107b3248abeb",
+    "companion.js.gz": "585efc2954e312216685e53facc2447db050ec99803971bfdb99c3d1a29b3113"
   }
 }
