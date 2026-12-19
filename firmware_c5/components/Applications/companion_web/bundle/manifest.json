@@ -1,7 +1,7 @@
 {
   "sources": {
     "src/app.css": "ec737f0cf176d2799a49e1cbe3cbca4ff84edb07a2bc408e6dcf2e7d92f56d27",
-    "src/app.mjs": "d1588bfdd7f789b13a99c5856730daa6783ffb82f36f190455d6ffbe3863dbf5",
+    "src/app.mjs": "c95d3fc473a87d8b9aa96381f3e7053c1a66207e260edf27916e519eb37eac7b",
     "src/audio_spectrum.mjs": "e9cde5607fecd49aaece1a7d3b1aba13414b1c8e1c64b9356675c52f46a891fc",
     "src/badusb.mjs": "abddfca6062a96cf84c2682e2bad27cbdf44d054ae8c8a78564e6192419e49ba",
     "src/battery.mjs": "7b1d7b2f1016386cbb7a90aad895236288627ce5a1a9a415c4c39718d69785ad",
@@ -20,12 +20,12 @@
     "src/clock_settings.mjs": "a9c307e3725246bbe6b7d28e0ee542e2e946f4b583575de8004076c5643ed453",
     "src/confirmation.mjs": "57eb59fb9556e065140fd880bd726d243a5d6077518cf332111413ade8d525d1",
     "src/connection.mjs": "4ef8e89781665f4812362aac7dd52aa40d500abb95047131f9010f9930d690b3",
-    "src/diagnostic_history.mjs": "e23ab432737499da52c67c7c35586ec396182ddc2d8f5f1c3ee850256eea7b62",
     "src/diagnostics.mjs": "42a2c74c45427642bb0c12b07f99cb47652abaf17b6dd5ba2534dda728d31b2b",
+    "src/diagnostic_history.mjs": "e23ab432737499da52c67c7c35586ec396182ddc2d8f5f1c3ee850256eea7b62",
     "src/ethernet.mjs": "9c4a7e76666d257f298eda4c2a491ffd268fadebb167ecfbbda0ada9f1fb95a0",
     "src/ethernet_dialog.mjs": "cae901b70c07b91cb4a5577a70e12cc7a10a27162a84121b7d32ee0f6772f95c",
-    "src/file_picker.mjs": "030243b454cb1e512f884da49a0329059efac66a9d9f4597a40f7d5cc076bf6b",
     "src/files.mjs": "1abf4a65640757cbda0f53d198d22e5fbbef8c7511d058fd5b555d028fb2ea48",
+    "src/file_picker.mjs": "030243b454cb1e512f884da49a0329059efac66a9d9f4597a40f7d5cc076bf6b",
     "src/flash_info.mjs": "da75db1b262f039858c1b29cf03082c5e28c06096180d2a306a336a97086ab89",
     "src/gatt.mjs": "e989c0d753bcedc1634da430bbeb79d5808aacb857713f202bb332807e7712ce",
     "src/gatt_dialog.mjs": "e65c79a1793d5be50a8882b8a86f4ea376bf54a03b3addc35f5be37ad9a2e4ba",
@@ -89,13 +89,14 @@
     "src/port_scanner_dialog.mjs": "cc5d15a62a74a91919f2799f80c4fab866b007954e5f94db9fc68cadfc86406a",
     "src/power_registers.mjs": "c04865bbe2f05d64577894a281d0335bf7a27652142cf9976ab226a0a27a352e",
     "src/protocol.mjs": "1fb3f39a07b18a60162bb07540d0c9b31cbbeb7c739ad9bcacf775c8e65aaa85",
-    "src/radio_survey.mjs": "a687bcec8baefd7aaae04b12e3d1997fac3cc78b9bcfdf460f37b8c87ea80bfa",
+    "src/quartermaster.mjs": "cfc11d9368e7edce13c255a78aa32fb359e7bdcb1554f63fc22500abb05ffe68",
     "src/radios.mjs": "2aed39f9d9131fbd8f09a557da9c1ab77a896de0a419478ed676ab78a9234d28",
+    "src/radio_survey.mjs": "a687bcec8baefd7aaae04b12e3d1997fac3cc78b9bcfdf460f37b8c87ea80bfa",
     "src/recorder.mjs": "909b41865c96476794a2691a940f6ddf06a329bc73cb876614755a19646ee3a1",
     "src/restart.mjs": "47839fa676ff6bdb14c6ce3bc4f3e949e7902e3e5561f8e6cd42b2676012702c",
+    "src/rfid_library.mjs": "6640848cb09d3e2aa095defca80f1839ad0de6c52a061ce4c7fe1524bc5fcd6a",
     "src/rf_audio.mjs": "b33879af2b9a9d2a0209bcfc16e8514f48435e0ce806ededa49bbc0ee3921f02",
     "src/rf_tags.mjs": "1318b2e173b71fed0f242b3f0c802a1a1cde3be6098fdb5d05e051b17b9b9dc0",
-    "src/rfid_library.mjs": "6640848cb09d3e2aa095defca80f1839ad0de6c52a061ce4c7fe1524bc5fcd6a",
     "src/saved_networks.mjs": "1a17b878e5dcc804eb8a2ad68225a60ecfc483f129199ba034d0b6b08b85fc67",
     "src/screen.mjs": "f26022cd97e3d12616ef0ab3abf87c3f9b9488d5529d0441e3eb2e1e955b36a9",
     "src/script_status.mjs": "904f8567ec02b4b66ea2bb5b39015453d66b7f0b01b2416067836ef7f03ae50f",
@@ -128,8 +129,8 @@
     "build.mjs": "8b1b5507c184caea00ad4340d507b16401159b9388f877b0a621bde57731df5b"
   },
   "outputs": {
-    "companion.html.gz": "bc6cfd316ccbe08ade78bb0dc0f2af6de8ce6711b2d54fbcecbfe4aa282ec34b",
-    "companion.css.gz": "a3438dffff25e1d5cb9717ab45bd6a611084543695360126d002f4cd6c8fc75d",
-    "companion.js.gz": "2bd95ab0ce3a6713b1ec35b0e687c8acfd90f091b73d0a2fb68a0484aad4ad5b"
+    "companion.html.gz": "6eaf822f2f3ba512e38ae0844de555c0993c99d19db0de7afa8d1bc10b8393ac",
+    "companion.css.gz": "b6aa32a90b426529f5ab4a44256d540186c614d7a0ca59f47a2c2049e3683de0",
+    "companion.js.gz": "51ce05c4633d4ba5f726620070d002be904c3868b2229a1fc573a160fb0b5881"
   }
 }

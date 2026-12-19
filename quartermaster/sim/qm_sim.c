@@ -171,10 +171,11 @@ static void snapshot(const char *path) {
   if (surface != NULL) { SDL_SaveBMP(surface, path); SDL_FreeSurface(surface); }
 }
 int main(int argc, char **argv) {
-  bool demo = false, headless = false, exercise = false, radio_demo=false, radio_exercise=false;
+  bool demo = false, headless = false, exercise = false, radio_demo=false, radio_exercise=false, stock=false;
   uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--demo")) demo = true;
+    else if (!strcmp(argv[i], "--stock")) stock = true;
     else if (!strcmp(argv[i],"--radio-demo")) radio_demo=true;
     else if (!strcmp(argv[i],"--radio-exercise")) { radio_demo=radio_exercise=demo=true; run_ms=20000; }
     else if (!strcmp(argv[i], "--exercise")) { exercise = true; run_ms = 16000; }
@@ -187,6 +188,10 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--page") && i + 1 < argc) page = (unsigned)strtoul(argv[++i],NULL,10) % 7;
     else if (!strcmp(argv[i], "--output") && i + 1 < argc) s_output = argv[++i];
     else { fprintf(stderr, "Unknown or incomplete option: %s\n", argv[i]); return 2; }
+  }
+  if (stock && (page >= 5 || radio_demo || radio_exercise)) {
+    fprintf(stderr, "Stock preview has five wardriving pages; radio demos use the legacy profile.\n");
+    return 2;
   }
   if (review_state && strcmp(review_state,"paused") && strcmp(review_state,"saving") &&
       strcmp(review_state,"storage-error") && strcmp(review_state,"radio-error") && strcmp(review_state,"long-alert") && strcmp(review_state,"capacity")) {
@@ -215,6 +220,7 @@ int main(int argc, char **argv) {
   s_core.alert = alert; s_core.context = &s_store;
   s_core.view.radio_ok = s_core.view.ble_ok = s_core.view.storage_ok = true;
   s_core.view.sdr.frequency_hz=100100000; s_core.view.sdr.sample_rate=1024000;
+  qm_ui_configure(NULL, stock ? 5 : 7);
   qm_ui_init(action, true);
   bool running = true, started = false, shot_done = false;
   unsigned scenario=0; uint32_t paused_count=0,scenario_time=0;
@@ -294,6 +300,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(review_state,"capacity")) { rendered.wifi_unique=rendered.ble_unique=2048; rendered.saturated=true; }
       else {
         rendered.alerts_count=1; rendered.alerts[0].id=1;
+        rendered.alerts[0].observation.source=QM_BLE;
         rendered.alerts[0].match.category=2; rendered.alerts[0].match.confidence=2;
         strcpy(rendered.alerts[0].observation.name,"Long device identity for layout");
         strcpy(rendered.alerts[0].match.reason,"Manufacturer and service evidence match. Received names and identifiers remain unverified.");

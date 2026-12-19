@@ -15,7 +15,13 @@ You should have received a copy of the GNU General Public License
 along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-# Radio receiver contract
+# Legacy standalone radio receiver contract
+
+This document describes the earlier standalone experiment and radio simulator.
+These Quartermaster-specific receiver pages are not connected to the new stock
+launcher app. Use the stock TentacleOS LoRa/SDR apps separately; shared-session
+radio logging and controls remain pending. The current native app contract is
+[documented here](../../docs/quartermaster/README.md).
 
 The radio service uses its own command interface and synchronized snapshots, with no UI/LVGL header dependency. Partial service initialization releases its queues, buffers and worker. Receivers run independently of the Drive screen. LoRa and SDR can be requested while wardriving; physical concurrency remains unverified. Logs are written only while a drive is recording and not paused.
 

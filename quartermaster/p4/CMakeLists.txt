@@ -16,7 +16,7 @@
 cmake_minimum_required(VERSION 3.20)
 set(IDF_TARGET esp32p4)
 set(PROJECT_VER "highboy-preview")
-set(EXTRA_COMPONENT_DIRS "../components/Service/qm_radios" "../components/Core/qm_radio_core" "../components/Core/qm_core" "../components/Core/qm_classifier"
-  "../components/Applications/qm_ui" "../components/Service/qm_storage" "../components/Drivers/qm_board")
+set(EXTRA_COMPONENT_DIRS "../components/Service/qm_radios" "../../firmware_p4/components/Core/qm_radio_core" "../../firmware_p4/components/Core/qm_core" "../../firmware_p4/components/Core/qm_classifier"
+  "../../firmware_p4/components/Applications/qm_ui" "../../firmware_p4/components/Service/qm_storage" "../components/Drivers/qm_board")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(quartermaster_highboy_p4)

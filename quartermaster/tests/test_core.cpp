@@ -121,6 +121,19 @@ int main() {
   observation.received_ms=3000; assert(qm_csv_row(&observation,&fix,row,sizeof(row)));
   assert(strstr(row,"2027-01-01 00:00:01"));
   qm_core_stop(&core); assert(!core.view.running);
+  qm_core_init(&core,&config); core.record=record; core.view.storage_ok=true;
+  qm_core_start(&core,1); records=located=0;
+  observation.received_ms=5000;
+  fix.valid=true; fix.received_ms=5000; fix.latitude=40.0; fix.longitude=-74.0;
+  qm_core_observe_with_fix(&core,&observation,&fix); assert(records==1&&located==1);
+  observation.mac[5]++; fix.latitude=91.0;
+  qm_core_observe_with_fix(&core,&observation,&fix); assert(records==2&&located==1);
+  observation.mac[5]++; fix.latitude=40.0; fix.received_ms=1;
+  qm_core_observe_with_fix(&core,&observation,&fix); assert(records==3&&located==1);
+  observation.mac[5]++; fix.received_ms=9000;
+  qm_core_observe_with_fix(&core,&observation,&fix); assert(records==4&&located==1);
+  observation.mac[5]++; fix.received_ms=5000; fix.valid=false;
+  qm_core_observe_with_fix(&core,&observation,&fix); assert(records==5&&located==1);
   puts("PASS: GPS freshness/history/checksum/rollover, alert evidence/dedup, pause, malformed BLE, wire CRC, CSV escaping, storage recovery/no-overwrite, bounded device cache");
   return 0;
 }

@@ -82,6 +82,8 @@
 #include "host_link_rf_audio.h"
 #include "host_link_recorder.h"
 #include "host_link_motion.h"
+#include "host_link_quartermaster.h"
+#include "quartermaster_service.h"
 #include "host_link_audio_spectrum.h"
 #include "host_link_diag.h"
 #include "lvgl_screen_share.h"
@@ -316,7 +318,8 @@ void host_link_session_release_generation(host_link_writer_t writer, uint32_t ge
 }
 
 bool host_link_peripherals_are_idle(void) {
-  return !host_ethernet_is_active() && !host_wifi_capture_is_active() && !host_stream_is_active() &&
+  return !quartermaster_service_active() && !host_ethernet_is_active() &&
+         !host_wifi_capture_is_active() && !host_stream_is_active() &&
          !atomic_load(&s_has_tracker_session) && !atomic_load(&s_has_gatt_session) &&
          !lvgl_screen_share_is_running() && !host_ir_is_active() && !host_subghz_is_active() &&
          !host_lora_is_active() && !host_lora_lab_is_active() && !host_rf_is_active() &&
@@ -420,6 +423,7 @@ static void teardown_session(void) {
   host_rf_audio_stop();
   host_recorder_stop();
   host_motion_stop();
+  quartermaster_service_disconnect();
   host_audio_spectrum_stop();
   host_storage_format_stop();
   host_storage_test_stop();
@@ -1129,6 +1133,12 @@ static void register_builtins(void) {
        27,
        host_power_regs_handle,
        "power-registers"},
+      {SPI_CAT_SYSTEM,
+       SPI_ID_HOST_QUARTERMASTER_CONTROL & 0xFF,
+       SPI_ID_HOST_QUARTERMASTER_STATUS & 0xFF,
+       1024,
+       host_quartermaster_handle,
+       "quartermaster"},
       {SPI_CAT_SYSTEM,
        SPI_ID_HOST_MOTION_START & 0xFF,
        SPI_ID_HOST_MOTION_CONTROL & 0xFF,

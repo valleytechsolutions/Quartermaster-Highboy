@@ -73,6 +73,7 @@ idf_component_register(SRCS
   "ui/include"
   # --- ui screens (mirrors firmware_p4_prototype) ---
   "ui/screens/apps/include"
+  "ui/screens/quartermaster/include"
   "ui/screens/audio/include"
   "ui/screens/video/include"
   "ui/screens/images/include"
@@ -129,6 +130,8 @@ idf_component_register(SRCS
   "ui/components/waves/include"
 
   REQUIRES
+  qm_ui
+  qm_core
   flipper_subghz
   firmware_crypto
   esp_driver_jpeg

@@ -401,6 +401,9 @@ typedef enum {
   // P4-local account in NVS, available to authenticated BLE/USB/Web clients.
   SPI_ID_HOST_WEB_ACCOUNT_GET = SPI_CMD(SPI_CAT_SYSTEM, 0x89),
   SPI_ID_HOST_WEB_ACCOUNT_SET = SPI_CMD(SPI_CAT_SYSTEM, 0x8A),
+  // P4-local Quartermaster service, shared by authenticated BLE/USB/Web clients.
+  SPI_ID_HOST_QUARTERMASTER_CONTROL = SPI_CMD(SPI_CAT_SYSTEM, 0x8B),
+  SPI_ID_HOST_QUARTERMASTER_STATUS = SPI_CMD(SPI_CAT_SYSTEM, 0x8C),
 
   // WiFi Basic
   SPI_ID_WIFI_SCAN = SPI_CMD(SPI_CAT_WIFI, 0x10),

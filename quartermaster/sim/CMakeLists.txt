@@ -18,9 +18,9 @@ project(quartermaster_highboy_sim C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 14)
 get_filename_component(QM_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(QM_CORE "${QM_ROOT}/components/Core")
-set(QM_UI "${QM_ROOT}/components/Applications/qm_ui")
-set(QM_STORAGE "${QM_ROOT}/components/Service/qm_storage")
+set(QM_CORE "${QM_ROOT}/../firmware_p4/components/Core")
+set(QM_UI "${QM_ROOT}/../firmware_p4/components/Applications/qm_ui")
+set(QM_STORAGE "${QM_ROOT}/../firmware_p4/components/Service/qm_storage")
 set(QM_GPS "${QM_ROOT}/../firmware_p4/components/Service/wardrive")
 if(NOT QM_LVGL_DIR)
   message(FATAL_ERROR "Set QM_LVGL_DIR to LVGL 9.4.0")
@@ -82,3 +82,48 @@ if(MINGW)
     target_link_options(${target} PRIVATE -static-libgcc -static-libstdc++)
   endforeach()
 endif()
+
+add_executable(qm_stock_service_tests "${QM_ROOT}/tests/test_stock_service.c"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/quartermaster_service.c")
+target_include_directories(qm_stock_service_tests BEFORE PRIVATE "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include"
+  "${QM_ROOT}/../firmware_p4/components/Service/spi_bridge/include")
+target_link_libraries(qm_stock_service_tests PRIVATE qm_core)
+target_compile_options(qm_stock_service_tests PRIVATE -UNDEBUG -Wall -Wextra)
+if(MINGW)
+  target_link_options(qm_stock_service_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME stock_service COMMAND qm_stock_service_tests)
+
+add_executable(qm_stock_ui_tests "${QM_ROOT}/tests/test_stock_ui.c")
+target_include_directories(qm_stock_ui_tests BEFORE PRIVATE "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include"
+  "${QM_ROOT}/../firmware_p4/components/Applications/ui/screens/quartermaster/include")
+target_link_libraries(qm_stock_ui_tests PRIVATE qm_ui)
+target_compile_options(qm_stock_ui_tests PRIVATE -UNDEBUG -Wall -Wextra)
+if(MINGW)
+  target_link_options(qm_stock_ui_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME stock_ui COMMAND qm_stock_ui_tests)
+
+set(QM_CJSON_DIR "${QM_ROOT}/../firmware_p4/managed_components/espressif__cjson/cJSON" CACHE PATH "Managed cJSON source for host tests")
+if(EXISTS "${QM_CJSON_DIR}/cJSON.c")
+  add_library(qm_test_cjson STATIC "${QM_CJSON_DIR}/cJSON.c")
+  target_include_directories(qm_test_cjson PUBLIC "${QM_CJSON_DIR}")
+else()
+  find_package(cJSON CONFIG REQUIRED)
+  add_library(qm_test_cjson INTERFACE)
+  target_link_libraries(qm_test_cjson INTERFACE cjson)
+endif()
+add_executable(qm_stock_host_tests "${QM_ROOT}/tests/test_stock_host.c"
+  "${QM_ROOT}/../firmware_p4/components/Service/host_link/host_link_quartermaster.c")
+target_include_directories(qm_stock_host_tests BEFORE PRIVATE "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include"
+  "${QM_ROOT}/../firmware_p4/components/Service/host_link/include"
+  "${QM_ROOT}/../firmware_p4/components/Service/spi_bridge/include")
+target_link_libraries(qm_stock_host_tests PRIVATE qm_core qm_test_cjson)
+target_compile_options(qm_stock_host_tests PRIVATE -UNDEBUG -Wall -Wextra)
+if(MINGW)
+  target_link_options(qm_stock_host_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME stock_host COMMAND qm_stock_host_tests)

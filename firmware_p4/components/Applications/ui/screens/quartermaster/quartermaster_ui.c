@@ -1,0 +1,181 @@
+// Copyright (c) 2025 HIGH CODE LLC
+//
+// TentacleOS is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// TentacleOS is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
+
+#include "quartermaster_ui.h"
+
+#include <string.h>
+#include "esp_attr.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "led_control.h"
+#include "lvgl_glue.h"
+#include "notify_ui.h"
+#include "qm_ui.h"
+#include "quartermaster_service.h"
+#include "ui_chrome.h"
+#include "ui_manager.h"
+#include "ui_metrics.h"
+#include "ui_semantic.h"
+#include "ui_theme.h"
+
+#define QM_NATIVE_REFRESH_MS 100U
+#define QM_NATIVE_PAGES      5U
+#define QM_NATIVE_US_PER_MS  1000U
+static const char *TAG = "QUARTERMASTER_UI";
+static lv_obj_t *s_screen;
+static lv_timer_t *s_timer;
+static bool s_restore_landscape, s_rotation_owned, s_exit_confirm, s_leaving;
+EXT_RAM_BSS_ATTR static qm_snapshot_t s_view;
+static void refresh(lv_timer_t *timer);
+static void input(const input_event_t *event, void *context);
+
+static qm_ui_palette_t palette(void) {
+  qm_ui_palette_t value = {.background = lv_color_to_u32(current_theme.screen_base) & 0xffffff,
+                           .surface = lv_color_to_u32(current_theme.bg_secondary) & 0xffffff,
+                           .accent = lv_color_to_u32(ui_theme_get_accent()) & 0xffffff,
+                           .text = lv_color_to_u32(current_theme.text_main) & 0xffffff,
+                           .muted = lv_color_to_u32(current_theme.text_secondary) & 0xffffff,
+                           .rule = lv_color_to_u32(current_theme.border_inactive) & 0xffffff,
+                           .warning = UI_COL_WARNING};
+  return value;
+}
+static void action(qm_action_t value) {
+  esp_err_t error = ESP_ERR_NOT_SUPPORTED;
+  if (value == QM_ACTION_START)
+    error = quartermaster_service_start(QUARTERMASTER_OWNER_NATIVE);
+  else if (value == QM_ACTION_STOP) {
+    error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_STOP);
+    s_leaving = error == ESP_OK && s_exit_confirm;
+  } else if (value == QM_ACTION_PAUSE)
+    error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_PAUSE);
+  else if (value == QM_ACTION_QUIET)
+    error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_QUIET);
+  else if (value == QM_ACTION_BAUD)
+    error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_BAUD);
+  if (error != ESP_OK) {
+    ESP_LOGW(TAG, "Control unavailable: %s", esp_err_to_name(error));
+    led_signal_warning();
+    notify(NOTIFY_WARNING, "Quartermaster busy or unavailable");
+  }
+}
+static void deleted(lv_event_t *event) {
+  if (lv_event_get_target(event) == s_screen) {
+    quartermaster_ui_stop();
+    s_screen = NULL;
+  }
+}
+void quartermaster_ui_open(void) {
+  quartermaster_ui_stop();
+  s_restore_landscape = lvgl_glue_is_landscape();
+  s_rotation_owned = true;
+  if (s_restore_landscape)
+    lvgl_glue_toggle_rotation();
+  s_exit_confirm = s_leaving = false;
+  s_screen = ui_chrome_screen_create();
+  if (s_screen == NULL)
+    goto unavailable;
+  lv_obj_set_size(s_screen, ui_screen_w(), ui_screen_h());
+  lv_obj_add_event_cb(s_screen, deleted, LV_EVENT_DELETE, NULL);
+  ui_screen_load_owned(&s_screen, s_screen);
+  qm_ui_palette_t colors = palette();
+  qm_ui_configure(&colors, QM_NATIVE_PAGES);
+  qm_ui_init(action, false);
+  if (!qm_ui_healthy())
+    goto unavailable;
+  s_timer = lv_timer_create(refresh, QM_NATIVE_REFRESH_MS, NULL);
+  if (s_timer == NULL)
+    goto unavailable;
+  ui_input_set_screen_handler(input, NULL);
+  refresh(NULL);
+  return;
+unavailable:
+  ESP_LOGE(TAG, "Cannot allocate app screen");
+  led_signal_error();
+  notify(NOTIFY_WARNING, "Quartermaster display unavailable");
+  quartermaster_ui_stop();
+  ui_input_set_screen_handler(input, NULL);
+}
+void quartermaster_ui_stop(void) {
+  quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_STOP);
+  if (s_timer != NULL) {
+    lv_timer_delete(s_timer);
+    s_timer = NULL;
+  }
+  qm_ui_deinit();
+  if (s_rotation_owned) {
+    s_rotation_owned = false;
+    if (lvgl_glue_is_landscape() != s_restore_landscape)
+      lvgl_glue_toggle_rotation();
+  }
+}
+static void refresh(lv_timer_t *timer) {
+  (void)timer;
+  quartermaster_service_snapshot(&s_view);
+  if (s_leaving && !quartermaster_service_active()) {
+    ui_switch_screen(SCREEN_GAMES_MENU);
+    return;
+  }
+  qm_ui_palette_t colors = palette();
+  qm_ui_retheme(&colors);
+  qm_ui_update(&s_view, (uint32_t)(esp_timer_get_time() / QM_NATIVE_US_PER_MS));
+}
+static void input(const input_event_t *event, void *context) {
+  (void)context;
+  if (event->action != INPUT_ACTION_PRESS)
+    return;
+  if (event->button == INPUT_BTN_BACK && !qm_ui_healthy()) {
+    ui_switch_screen(SCREEN_GAMES_MENU);
+    return;
+  }
+  if (event->button == INPUT_BTN_BACK && !qm_ui_is_booting() && qm_ui_page() == 0) {
+    if (!quartermaster_service_active() ||
+        quartermaster_service_owner() != QUARTERMASTER_OWNER_NATIVE) {
+      ui_switch_screen(SCREEN_GAMES_MENU);
+      return;
+    }
+    if (s_view.finishing) {
+      s_leaving = true;
+      return;
+    }
+    if (!qm_ui_confirming()) {
+      s_exit_confirm = true;
+      qm_ui_key(QM_KEY_OK);
+      return;
+    }
+    s_exit_confirm = false;
+  }
+  switch (event->button) {
+    case INPUT_BTN_LEFT:
+      qm_ui_key(QM_KEY_LEFT);
+      break;
+    case INPUT_BTN_RIGHT:
+      qm_ui_key(QM_KEY_RIGHT);
+      break;
+    case INPUT_BTN_UP:
+      qm_ui_key(QM_KEY_UP);
+      break;
+    case INPUT_BTN_DOWN:
+      qm_ui_key(QM_KEY_DOWN);
+      break;
+    case INPUT_BTN_OK:
+      qm_ui_key(QM_KEY_OK);
+      break;
+    case INPUT_BTN_BACK:
+      qm_ui_key(QM_KEY_BACK);
+      break;
+    default:
+      break;
+  }
+}

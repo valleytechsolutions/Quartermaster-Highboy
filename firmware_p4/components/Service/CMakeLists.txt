@@ -90,6 +90,7 @@ idf_component_register(SRCS
   "frequency_analyzer/frequency_waterfall_color.c"
   "frequency_analyzer/frequency_analyzer.c"
   "frequency_analyzer/frequency_analyzer_plan.c"
+  "quartermaster/quartermaster_service.c"
   "wardrive/wardrive.c"
   "wardrive/wardrive_gps.c"
   "imu/imu_motion.c"
@@ -158,6 +159,7 @@ idf_component_register(SRCS
   "ota/ota_online.c"
 
   INCLUDE_DIRS
+    "quartermaster/include"
     "rfid_store/include"
     "media_player/include"
   "subghz_capture/include"
@@ -206,7 +208,7 @@ idf_component_register(SRCS
 
 
 
-  REQUIRES ota_migration spi_flash bootloader_support esp_rtl_sdr firmware_crypto
+  REQUIRES qm_core qm_storage ota_migration spi_flash bootloader_support esp_rtl_sdr firmware_crypto
     sdmmc
     esp-dsp
     esp_driver_rmt
@@ -266,8 +268,7 @@ if(TOS_APP_HAS_CUSTOM_TRUST)
 endif()
 
 set_source_files_properties(${SCRIPT_ENGINE_SRCS} PROPERTIES
-    INCLUDE_DIRECTORIES "${SCRIPT_JS_DIR};${SCRIPT_JS_DIR}/generated;${SCRIPT_LUA_DIR}"
-    COMPILE_OPTIONS "-fno-math-errno;-fno-trapping-math"
+    COMPILE_OPTIONS "-I${SCRIPT_JS_DIR};-I${SCRIPT_JS_DIR}/generated;-I${SCRIPT_LUA_DIR};-fno-math-errno;-fno-trapping-math"
     COMPILE_DEFINITIONS "_GNU_SOURCE;LUAI_MAXCCALLS=32")
 set_property(SOURCE ${SCRIPT_JS_SRCS} APPEND PROPERTY COMPILE_OPTIONS
     -include stddef.h -Wno-error=format -Wno-error=dangling-pointer)

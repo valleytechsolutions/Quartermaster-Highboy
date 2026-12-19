@@ -67,7 +67,7 @@ for mac in ['82:6B:F2:11:22:33','02:C0:CA:11:22:33','02:13:37:11:22:33']:
 rng=random.Random(159)
 for n in range(1,65):
     add(ad=bytes(rng.randrange(256) for _ in range(n)),addr=1)
-notice=(root/'components/Core/qm_core/qm_core.c').read_text(encoding='utf-8').split('#include')[0]
+notice=(root.parent/'firmware_p4/components/Core/qm_core/qm_core.c').read_text(encoding='utf-8').split('#include')[0]
 out=notice+'// Generated against Quartermaster 1.5.9 e294de051a24bdd1b1630ee45eab9400db7c3398.\n'
 for name,mac,ad,source,addr,category,confidence in vectors:
     out+='{%s,%s,%s,%d,%d,%d,%d},\n'%(json.dumps(name),json.dumps(mac),json.dumps(ad),source,addr,category,confidence)
@@ -75,7 +75,7 @@ for name,mac,ad,source,addr,category,confidence in vectors:
 print('Generated',len(vectors),'independent reference vectors')
 
 mapping={'Camera':'CAMERA','Flock':'FLOCK','Alpr':'ALPR','Listener':'LISTENER','Drone':'DRONE','Skimmer':'SKIMMER','Axon':'AXON','Ring':'RING','Meta':'META','Pineapple':'HACKER','Raven':'RAVEN','Tracker':'AIRTAG','SmartTag':'SAMSUNG_TAG','Tile':'TILE','GoogleTag':'GOOGLE_TAG','IBeacon':'IBEACON','Flipper':'HACKER'}
-table=root/'components/Core/qm_classifier/ported/zero_tables.inc'
+table=root.parent/'firmware_p4/components/Core/qm_classifier/ported/zero_tables.inc'
 original=table.read_text(encoding='utf-8'); start=original.index('static constexpr Vendor vendors[]'); end=original.index('\n};',start)+3
 rows='static constexpr Vendor vendors[] = {\n'+''.join('    {0x%06x, {T::%s, %s, %s}},\n'%(prefix,mapping[family],{'Low':'weak','Medium':'medium','Strong':'strong'}[level],json.dumps(reason)) for prefix,family,level,reason in vendors.VENDOR_PREFIXES)+'};'
 table.write_text(original[:start]+rows+original[end:],encoding='utf-8')

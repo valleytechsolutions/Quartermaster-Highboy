@@ -24,7 +24,7 @@ along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 ## Quartermaster Highboy development profile
 
-[Quartermaster Highboy](quartermaster/README.md) adds passive wardriving, UART GPS, evidence-based drive alerts and a portrait LVGL interface with a native simulator. It builds a dedicated matching P4/C5 pair. Physical validation and stock launcher integration are pending; see the [profile guide](quartermaster/README.md) and [contribution boundary](quartermaster/docs/UPSTREAM.md).
+[Quartermaster Highboy](docs/quartermaster/README.md) opens from the stock Apps carousel with passive wardriving, UART GPS, drive alerts, local sessions and Companion controls. It builds into the normal P4/C5 pair based on current `dev`; physical acceptance and external Companion client integration remain pending. See the [app guide](docs/quartermaster/README.md) and [review scope](quartermaster/docs/UPSTREAM.md).
 
 
 [![License](https://img.shields.io/github/license/HighCodeh/TentacleOS)](LICENSE)

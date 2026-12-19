@@ -15,41 +15,83 @@ You should have received a copy of the GNU General Public License
 along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-# Preparation validation
+# Stock-app validation and arrival acceptance
 
-The checks below were run locally on Windows on 2026-12-18. The current update adds wardrive sampling/policy corrections and the refined dashboard/alert screens. Four native test suites pass. Linux CI is configured but has not yet run remotely. No Highboy was connected and neither processor was flashed.
+Software checks were run on Windows on 2026-12-19 against the native app based
+on official `dev` commit `f2848e37b1502b3c82f28ba5e9e6530bc37bea61`.
+No Highboy was connected and neither processor was flashed. Host mocks and
+successful compilation do not establish physical receiver, GPS or SD behavior.
 
 | Check | Observed result |
 | --- | --- |
-| ESP32-P4 firmware | ESP-IDF v6.1 build passed; application 1,581,184 bytes in a 3,145,728-byte app slot |
-| ESP32-C5 firmware | ESP-IDF v6.1 build passed; application 1,355,024 bytes in a 3,145,728-byte app slot |
-| Windows simulator | MinGW GCC 5.1.0 / SDL2 2.32.10 / LVGL 9.4.0 build passed; compiler runtime linked statically |
-| Shared-core tests | Passed unlocated sampling/fix transitions, qualifying sighting gates, continuous-presence deduplication and out-of-order rejection; GPS checksum/freshness/history/fix loss/clock rollover; alert evidence/deduplication; pause; malformed BLE; CRC corruption; CSV quoting; partial-file recovery/no-overwrite; device-cache bound |
-| UI regression tests | Passed visible Quiet countdown, stable history during new alerts, new-session text reset, pause/BLE/storage states, save-dialog reset and input guard during saving |
-| Alert reference | 1,945 current Python-reference cases passed; every current vendor prefix plus changed/negative rules |
-| Radio core | Passed LoRa length/header bounds, spectrum frequency/level, ADS-B CRC and arbitrary IQ chunk boundaries; alert gates/re-alert/Quiet rollover/burst tests |
-| Radio GUI exercise | Passed receiver start/stop, LoRa preset change and spectrum-to-ADS-B mode change through UI key handlers; two decoded synthetic aircraft |
-| GUI control exercise | Passed start, quiet, pause/resume, stop confirmation and cancellation, the original five drive/settings pages, idle GPS baud change, save, and second session |
-| Independent export parsing | Two exercised sessions: 30 geotagged rows and six alert records; radio exercise: 70 geotagged rows, 14 alerts and 207 radio records; latest no-GPS wardrive exercise: 20 unlocated observations, zero geotagged rows, four alerts and no radio records |
-| Artwork | Source hashes retained; 46 animation frames, 5,700 ms, converted GIF payload 247,234 bytes |
-| Native-size visual review | Boot, Drive, Alerts, GPS fix, GPS absent, Settings, LoRa, spectrum and ADS-B rendered and inspected at 240 × 320 |
-| Dependencies | Prepared simulator depends on Windows system libraries plus the bundled SDL2.dll; no ESP-IDF/Python/compiler runtime installation is required to launch it |
+| Stock P4 / C5 | Both ESP-IDF v6.1 applications compiled and linked in the normal firmware projects, including application, bootloader, partition table and assets |
+| Native test suites | Seven passed: recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler |
+| Service lifecycle | Copied capture/GPS hints; BLE byte order and stale callbacks; pause/resume; Quiet; foreign radio ownership; allocation, SD, capture and write failures; disconnect/lease expiry; delayed BLE shutdown before resource release |
+| Native UI | Portrait entry from either orientation and restoration; boot replay; five-page navigation; theme changes; save/cancel; wait for cleanup; foreign owner; screen allocation failure; idempotent stop |
+| Host Link | Real cJSON handler serialization, summary/alert/device paging, control mapping, invalid requests, bounded output, busy ownership and allocation failures |
+| Companion adapter | Five Node tests passed: validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal |
+| Static compiler evidence | Six build-evidence unit tests passed, including Windows compile-database paths; runtime heap/stack measurements remain pending |
+| Simulator control exercise | Start, Quiet, pause/resume, save confirmation/cancel, page navigation, idle baud change and a second session passed |
+| Independent file validation | Two exercised drive sessions: 25 located rows and five alerts. GPS-loss session: 20 unlocated observations, zero located rows and four alerts. No stock-profile radio records were synthesized |
+| Artwork | Original source hashes retained; 46 frames, 5,700 ms; converted GIF 247,234 bytes |
+| Visual inspection | Boot, Drive and long-evidence Alerts rendered and inspected at 240 × 320; source screenshots are explicitly simulated |
 
-Firmware build logs contain upstream CMake component-include advisories and Kconfig deprecation notices. The final application compilation passed. The reused vendor SX1262 source produced an unused `calibrate_image` function warning during the expanded build; no vendor code was altered to hide it. This is local build/test evidence, not a claim that repository CI or physical acceptance passed.
+The workflow builds the **stock** `firmware_p4` and `firmware_c5` targets and runs
+the native/Companion tests and export checks. Consult the actual run for its
+result; configuring a workflow does not establish that CI passed. Each prepared
+package includes exact binary sizes/hashes and static memory/compiler evidence
+in `manifest.json` and `firmware/*/build-evidence.json`.
 
-## Arrival acceptance sequence
+Local build fixes retain exact dependency/hash guards and normal partition
+layouts. LF SDK/component checkouts avoid Windows newline transformations;
+response files avoid command-length limits, private interpreter include paths
+are portable in those files, and the asset converter checks its pinned script
+with Python SHA-256. No source or signature verification is disabled.
+Upstream warnings remain visible in build logs; this is not a warning-free
+claim or a measurement of device performance.
 
-1. Record board/processor/flash revisions and the actual battery label. Obtain the vendor recovery images and back up both processors, partition tables and application slots.
-2. Verify the power path and confirmed stock charging behavior. This preview intentionally disables charging and USB power output, and has no full stock power menu. Begin with a charged battery and supervised bench power.
-3. Select a restoration/flash procedure from the observed layout. Install the matching P4/C5 pair only after that check. Confirm that the original firmware can be restored.
-4. Compare the physical screen with the simulator: portrait orientation, gold/cream colors, boot duration, readable text, all six keys, confirmation/cancellation, no panel corruption during radio activity.
-5. Confirm UART3 GPIO12 on the delivered board, then connect GPS TX, 3.3 V and GND. Check an outdoor fix, baud changes, invalid/no-fix sentences, antenna removal and reconnection. PPS and GPS command TX remain unused.
-6. Use known test access points on 2.4 and 5 GHz and controlled BLE beacons. Compare counts, channels, RSSI and queue-drop counters with an independent receiver. Test Wi-Fi and BLE together before making coexistence claims.
-7. Exercise a known watchlist rule and representative benign recorded advertisements. Check evidence text, first-hit/repeat-sighting behavior, fixed-device deduplication, mobile re-alerting after absence, audible tone, quiet mode, pause/resume and alert history while recording continues.
-8. Stop normally, inspect CSV/JSON/summary files, then test SD removal/full-card behavior with disposable test media. Perform an interrupted-write/recovery test only after normal saves work. Never claim a successful save based only on visible counters.
-9. Test C5 restart, bridge loss/recovery, GPS loss, low-battery handling and shutdown/restoration. Observe amplifier behavior around startup, quiet toggling and lost host communication.
-10. Test LoRa against a known transmitter on a matching preset, with and without a drive; verify packet lengths, RF metadata, logging, stop/restart and display reliability.
-11. Test the generic RTL2832U/R820T2 through a powered USB host adapter. Verify USB mux acknowledgment, dongle acceptance, spectrum, known ADS-B reception, hotplug failures and stop/restart. USB power output remains disabled.
-12. Run an extended supervised capture and compare heap, queue drops, saved rows and alert counts. Then evaluate a moving drive: the current AP sweep-start geotag approximation must be measured before calling location accuracy acceptable.
+## Implemented versus outstanding
 
-Outstanding acceptance includes real radio coexistence, reception coverage, moving GPS accuracy, SD durability, audio level/pop behavior, thermal/battery readings, display bus reliability and endurance. LoRa and RTL-SDR are compiled receive candidates; USB routing/power, actual dongle identity, throughput and radio concurrency remain unverified.
+The native launcher entry, five-page wardrive app, stock service adapter,
+Companion firmware commands and embedded browser controls are implemented.
+The original boot animation requires the matching P4 assets installation.
+Stock charging/power services are retained.
+
+Quartermaster-specific LoRa/RTL-SDR pages, shared-session logging and controls
+have not been connected to this native app. Existing stock radio apps are
+separate. The previous standalone radio experiment and tests remain for future
+integration; they do not prove the generic RTL2832U/R820T2 works on Highboy.
+
+External Companion client source was not present in the checkout. Its dedicated
+Quartermaster screen remains an implementation item. The embedded adapter uses
+the common Web/BLE/USB interface, but physical transport sessions, radio
+contention and disconnect timing still require a device. A source fixture is
+not a parity claim for an untested external client.
+
+## Arrival acceptance
+
+1. Identify delivered board/silicon/flash and battery revisions. Obtain vendor
+   recovery images and back up both processors, layout and active application.
+2. Use the existing guarded stock deployment workflow after those checks. Match
+   P4/C5 versions and install the P4 assets for the boot GIF. Confirm restoration.
+3. Open Apps → Quartermaster, skip/replay boot, exercise all keys and pages,
+   change stock themes, and enter/exit from both orientations. Repeat entry/exit
+   around running, paused, saving and failed sessions; inspect for stale timers.
+4. Verify GPIO12/UART3 on the delivered board, then connect GPS TX, 3.3 V and
+   GND. Leave GPS RX/PPS unused. Test ATGM336H NMEA, each intended baud, outdoor
+   fix, stale/invalid data, antenna loss and reconnection.
+5. Compare known 2.4/5 GHz access points and BLE beacons with an independent
+   receiver. Measure scan gaps, queue drops and location timing while moving.
+   Exercise busy radios, C5 restart/loss, and simultaneous Wi-Fi/BLE reception.
+6. Exercise watchlist and representative recorded advertisements. Confirm
+   evidence, repeat policy, Quiet, pause, suppression, history and audible chime.
+   Check speaker-busy behavior without losing the saved alert.
+7. Verify normal save files against counters. Test full-card, write failure and
+   interrupted-file recovery with disposable media. Confirm MSC/remount stays
+   blocked until session cleanup releases SD ownership.
+8. Test embedded Companion over Web, USB and BLE, including busy transport-owned
+   radios, close while saving, reconnect, lease expiry, native/remote ownership
+   and a drive continuing after a read-only remote view closes.
+9. Run an extended supervised capture; measure heap/stack, thermal and power
+   behavior, SD durability, alert volume and moving GPS accuracy. Record actual
+   results before marking physical acceptance or upstream PR checkboxes complete.

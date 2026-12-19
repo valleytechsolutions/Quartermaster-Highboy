@@ -23,6 +23,7 @@ param(
   [string]$IdfPython=(Join-Path $env:USERPROFILE '.espressif/python_env/idf6.1_py3.14_env/Scripts/python.exe')
 )
 $ErrorActionPreference='Stop'
+$env:PYTHONUTF8='1'
 $projectRoot=Split-Path $PSScriptRoot -Parent
 if ($Target -eq 'sim') {
   $compiler=$CompilerBin.Replace('\','/')
@@ -42,5 +43,14 @@ foreach ($line in $exports) {
     [Environment]::SetEnvironmentVariable($Matches[1],$value,'Process')
   }
 }
-& $idfPython "$IdfPath/tools/idf.py" -C "$projectRoot/$Target" build
+$env:IDF_COMPONENT_MANAGER="1"
+$firmware=[IO.Path]::GetFullPath("$projectRoot/../firmware_$Target").Replace('\','/')
+$sdkRevision=& git -C $IdfPath rev-parse HEAD
+$expectedRevision=& git -C $IdfPath rev-parse 'v6.1^{commit}'
+if ($LASTEXITCODE -ne 0 -or $sdkRevision -ne $expectedRevision) { throw 'ESP-IDF v6.1 is required' }
+& $idfPython "$projectRoot/../tools/highboy/check_contracts.py"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $idfPython "$IdfPath/tools/idf.py" -C $firmware -B "$firmware/build" -D "SDKCONFIG=$firmware/build/sdkconfig" -D "SDKCONFIG_DEFAULTS=$firmware/sdkconfig.defaults" -D HIGH_BOY_USB_VOICE=OFF -D CMAKE_NINJA_FORCE_RESPONSE_FILE=ON build
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $idfPython "$projectRoot/../tools/highboy/check_contracts.py" --require-built $Target
 exit $LASTEXITCODE

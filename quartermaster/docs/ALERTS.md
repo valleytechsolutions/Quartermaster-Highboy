@@ -27,9 +27,9 @@ Defaults enable Flock, Axon, Meta, watchlist and KARR with medium evidence and -
 
 First-hit categories are Flock, Axon, Meta, drone, ALPR, camera, Ring, hacker hardware, LoRaWAN and watchlist. Other categories need two qualifying sightings over 400 ms in a 30-second run. Below-floor, ignored or absent signatures reset that evidence run. Presence is tracked on every observation, so continuous unclassified reception does not look like device absence. Older per-device timestamps are rejected; timer rollover is supported. Mobile categories re-arm after the configured absence; fixed camera/Raven/LoRaWAN categories stay deduplicated for the drive. Secondary categories mute for five minutes after more than 15 new identities in a sliding minute. Flock/Axon/Meta/watchlist remain active; Settings shows the suppression count. Quiet lasts ten minutes, cancels on a second press, and keeps logging.
 
-Current Cardputer default PCM is generated from `tones.render(tone, "low", cardputer=True)` at 22,050 Hz: caw, siren, ping, blip and oolala. The firmware uses a bounded sound queue; Quiet or power/bridge loss stops playback. Custom sound selection, Bluetooth audio and the Linux player's complete priority/banner arbitration are not included.
+The stock app uses a short chime through TentacleOS's audio service and respects Quiet and speaker ownership. Busy audio does not discard the saved alert. Category-specific PCM is retained in the legacy standalone profile/simulator, generated from `tones.render(tone, "low", cardputer=True)` at 22,050 Hz. Custom sound selection, Bluetooth audio and the Linux player's complete priority/banner arbitration are not included in the stock app.
 
-Optional LoRaWAN alerts identify a syntactically valid data header on a selected LoRaWAN preset. DevAddr is self-reported, MIC/authentication and operator identity are unverified. These alerts deduplicate per DevAddr and never enter WiGLE CSV.
+The legacy radio simulator supports optional LoRaWAN header alerts. That receiver is not connected to the stock Quartermaster app yet; no LoRaWAN detections are synthesized in its place. Such header matches do not authenticate an operator or device.
 
 ## Evidence and limits
 

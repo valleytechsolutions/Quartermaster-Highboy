@@ -15,24 +15,43 @@ You should have received a copy of the GNU General Public License
 along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-# Upstream contribution boundary
+# Upstream contribution preparation
 
-Quartermaster Highboy is developed as an additive profile on the official [HighCodeh/TentacleOS](https://github.com/HighCodeh/TentacleOS) history. Keep the fork relationship and the vendor baseline commit; a new unrelated Git history would make normal upstream review harder.
+This contribution is based on official `HighCodeh/TentacleOS:dev` commit
+`f2848e37b1502b3c82f28ba5e9e6530bc37bea61`. It adds a built-in Quartermaster
+entry to the existing Apps carousel, using stock services, power management and
+SPI v2. It does not modify the `.hb` loader or add a private radio protocol to
+the stock build. The previous standalone preview is preserved for reference.
 
-The proposed contribution adds `quartermaster/` and its dedicated workflow. Existing stock firmware targets remain separate. Follow the upstream [contribution guide](../../CONTRIBUTING.md): use a feature branch and target `HighCodeh/TentacleOS:dev`. Start any eventual submission as a draft while physical acceptance is pending.
+Target any eventual pull request at **HighCodeh/TentacleOS:dev** and follow
+[CONTRIBUTING.md](../../CONTRIBUTING.md). Begin as a draft while physical
+acceptance is pending. No upstream pull request has been opened for this branch.
 
-## What reviewers can verify
+## Reviewer map
 
-- The passive Wi-Fi/BLE recorder, UART GPS association, current AP/BLE alert rules, local storage and bounded queues.
-- The same 240 × 320 LVGL screens in the native firmware and host simulator, including the supplied boot animation and spyglass.
-- Native regression cases, reference classifier cases, UI state checks and independently parsed simulator exports.
-- Separate P4/C5 firmware jobs in `.github/workflows/quartermaster.yml`, with read-only repository permissions and pinned action revisions. A workflow file is not evidence of a successful remote run.
-- Dependency revisions and preserved licenses, including the AGPL RTL-SDR component linked into the optional receiver functionality of this P4 profile.
+| Area | Source |
+| --- | --- |
+| Launcher and native lifecycle | `firmware_p4/components/Applications/ui/screens/quartermaster` |
+| Shared renderer/artwork | `firmware_p4/components/Applications/qm_ui` |
+| Capture, storage and ownership | `firmware_p4/components/Service/quartermaster`, `wardrive`, `qm_storage` |
+| Portable recorder/classifier | `firmware_p4/components/Core/qm_core`, `qm_classifier` |
+| Companion contract | `docs/host_link/quartermaster-commands.md`, `host_link_quartermaster.c` |
+| Embedded Companion adapter | `firmware_c5/components/Applications/companion_web/src/quartermaster.mjs` |
+| Regression tests and simulator | `quartermaster/tests`, `quartermaster/sim` |
+| Build/test CI | `.github/workflows/quartermaster.yml` |
 
-## Integration limits
+The callback extension preserves the ordinary stock wardrive recorder when no
+sink is supplied. A sink receives copied observations and NMEA from the worker;
+its own writer owns its files. Busy radios, pending stock records and allocation
+failures are explicit errors. Review ownership/stop ordering as well as rendering.
 
-This profile currently uses dedicated P4/C5 applications and its own QMH1 v2 bridge. It is not a stock launcher entry or `.hb` package. Merging the profile would not make it available from the stock application menu. Such integration needs maintainer agreement about radio ownership, the stock bridge, theme/navigation lifecycle, power management and session storage.
+The app uses stock themes and a portrait orientation lease with restoration.
+The supplied animation is installed by the normal P4 assets build; app-only
+updates need the asset already present. The firmware and embedded Companion use
+one service; external Companion client UI remains an integration item because
+that client's source is not present here.
 
-No shipped Highboy has been physically tested for this profile. Do not check the upstream PR template's physical-testing item until the arrival checklist has been completed and results recorded. Current software validation is documented in [VALIDATION.md](VALIDATION.md).
-
-An eventual PR description should identify the exact source commit, both build results, native/GUI checks, introduced dependencies and the remaining physical acceptance items. Neither a fork nor a draft submission represents upstream endorsement or a release.
+Do not mark physical-testing items complete based on host fixtures, screenshots
+or CI. LoRa/RTL-SDR integration into Quartermaster is still pending; stock radio
+apps remain separate. See [VALIDATION.md](VALIDATION.md) for evidence and the
+arrival checklist. A fork, successful build or draft does not imply endorsement.

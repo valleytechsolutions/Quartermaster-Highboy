@@ -16,11 +16,11 @@
 name: Quartermaster Highboy
 on:
   push:
-    branches: [quartermaster-highboy]
-    paths: ['quartermaster/**', '.github/workflows/quartermaster.yml']
+    branches: [quartermaster-highboy, quartermaster-stock-app]
+    paths: ['quartermaster/**', 'firmware_p4/**', 'firmware_c5/**', 'common/**', 'tools/**', '.github/workflows/quartermaster.yml']
   pull_request:
     branches: [main, dev]
-    paths: ['quartermaster/**', '.github/workflows/quartermaster.yml']
+    paths: ['quartermaster/**', 'firmware_p4/**', 'firmware_c5/**', 'common/**', 'tools/**', '.github/workflows/quartermaster.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Install SDL2
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev ninja-build
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libcjson-dev ninja-build
       - name: Get pinned LVGL
         run: |
           git clone --filter=blob:none --no-checkout https://github.com/lvgl/lvgl.git /tmp/qm-lvgl
@@ -45,10 +45,14 @@ jobs:
           cmake --build quartermaster/sim/build --parallel 2
       - name: Run native and UI tests
         run: ctest --test-dir quartermaster/sim/build --output-on-failure
+      - name: Check stock protocol and Companion controls
+        run: |
+          python3 tools/highboy/check_contracts.py
+          node --test firmware_c5/components/Applications/companion_web/tests/quartermaster.test.mjs
       - name: Exercise drive controls and GPS loss
         run: |
-          quartermaster/sim/build/quartermaster_highboy_sim --headless --exercise --output exercise-sessions
-          quartermaster/sim/build/quartermaster_highboy_sim --headless --demo --gps-lost --run-ms 10000 --output no-gps-sessions
+          quartermaster/sim/build/quartermaster_highboy_sim --headless --stock --exercise --output exercise-sessions
+          quartermaster/sim/build/quartermaster_highboy_sim --headless --stock --demo --gps-lost --run-ms 10000 --output no-gps-sessions
           python3 quartermaster/tools/check_exports.py exercise-sessions
           python3 quartermaster/tools/check_exports.py no-gps-sessions
   firmware:
@@ -65,16 +69,20 @@ jobs:
         shell: bash
         run: |
           . /opt/esp/idf/export.sh
-          idf.py -C quartermaster/${{ matrix.target }} build
+          bash tools/build.sh ${{ matrix.target }}
+          python tools/highboy/check_contracts.py --require-built ${{ matrix.target }}
+          python tools/highboy/build_evidence.py --target ${{ matrix.target }} --build firmware_${{ matrix.target }}/build --out firmware_${{ matrix.target }}/build/build-evidence.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: quartermaster-highboy-${{ matrix.target }}-hardware-unverified
+          name: quartermaster-stock-app-${{ matrix.target }}-hardware-unverified
           if-no-files-found: error
           path: |
-            quartermaster/${{ matrix.target }}/build/quartermaster_highboy_${{ matrix.target }}.bin
-            quartermaster/${{ matrix.target }}/build/quartermaster_highboy_${{ matrix.target }}.elf
-            quartermaster/${{ matrix.target }}/build/bootloader/bootloader.bin
-            quartermaster/${{ matrix.target }}/build/partition_table/partition-table.bin
-            quartermaster/${{ matrix.target }}/build/ota_data_initial.bin
-            quartermaster/${{ matrix.target }}/build/flash_args
-            quartermaster/${{ matrix.target }}/build/flasher_args.json
+            firmware_${{ matrix.target }}/build/TentacleOS_*.bin
+            firmware_${{ matrix.target }}/build/TentacleOS_*.elf
+            firmware_${{ matrix.target }}/build/assets.bin
+            firmware_${{ matrix.target }}/build/bootloader/bootloader.bin
+            firmware_${{ matrix.target }}/build/partition_table/partition-table.bin
+            firmware_${{ matrix.target }}/build/ota_data_initial.bin
+            firmware_${{ matrix.target }}/build/flash_args
+            firmware_${{ matrix.target }}/build/flasher_args.json
+            firmware_${{ matrix.target }}/build/build-evidence.json
