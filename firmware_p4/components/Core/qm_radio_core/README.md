@@ -17,4 +17,4 @@ along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 # Radio component
 
-See the canonical [radio contract](../../../docs/RADIOS.md) for ownership, lifecycle, receive modes, logging, dependencies and hardware limits.
+See the [stock app contract](../../../../docs/quartermaster/README.md) for current integration limits and the [legacy radio contract](../../../../quartermaster/docs/RADIOS.md) for the standalone receiver experiment, simulator, dependencies and hardware limits.

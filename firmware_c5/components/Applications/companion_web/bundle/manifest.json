@@ -126,7 +126,7 @@
     "src/wifi_sd_capture.mjs": "00edf8ebdd66463b4573100ba2d19cf62797ffb190b6640e39ea1e07550f2259",
     "package.json": "e0b756c2b9ef4242d3c9149c6962d064c06bf86576821d3ca71772b361442575",
     "package-lock.json": "e38a972d6166e256ff1ec1caa15239ef6b548c07a6aa7c8a2e77b23512de4635",
-    "build.mjs": "8b1b5507c184caea00ad4340d507b16401159b9388f877b0a621bde57731df5b"
+    "build.mjs": "5a956b81c58c465e0973c02a2cc15c2c6845ae37dd5fb6a12e911f65a17cbd50"
   },
   "outputs": {
     "companion.html.gz": "6eaf822f2f3ba512e38ae0844de555c0993c99d19db0de7afa8d1bc10b8393ac",
