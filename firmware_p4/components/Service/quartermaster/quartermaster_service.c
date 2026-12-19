@@ -243,6 +243,8 @@ void quartermaster_service_snapshot(qm_snapshot_t *out) {
   out->quiet_until_ms = atomic_load(&s_quiet_until);
   out->quiet = out->quiet_until_ms != 0 && (int32_t)(out->quiet_until_ms - millis()) > 0;
   if (!atomic_load(&s_active)) {
+    out->gps_online = false;
+    out->has_fix = false;
     out->storage_ok = out->storage_errors == 0 && vfs_sdcard_is_mounted();
     out->radio_ok =
         !atomic_load(&s_failed) && resource_available(RES_WIFI, RES_LANE_MAIN, RES_OWNER_UI);

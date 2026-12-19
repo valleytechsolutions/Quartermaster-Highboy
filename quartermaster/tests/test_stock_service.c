@@ -99,6 +99,11 @@ static void sample(void){
   ble_callback((const uint8_t *)&frame,sizeof(frame));
  }
 }
+static void nmea(const char *body){
+ uint8_t checksum=0;for(const char *p=body;*p;p++)checksum^=(uint8_t)*p;
+ char sentence[128];int count=snprintf(sentence,sizeof(sentence),"$%s*%02X\r\n",body,checksum);
+ assert(count>0&&(size_t)count<sizeof(sentence));capture_config.on_nmea((const uint8_t *)sentence,(size_t)count,clock_ms);
+}
 void vTaskDelay(uint32_t delay){
  clock_ms+=delay;assert(++steps<300);
  if(mode==1){
@@ -114,6 +119,12 @@ void vTaskDelay(uint32_t delay){
   if(steps==1){callback_id=77;sample();callback_id=99;}
   if(steps==2)quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_STOP);
  }else if(mode==4){clock_ms+=31000;}
+ else if(mode==5){
+  if(steps==1){
+   nmea("GNGGA,120000.00,4000.0000,N,07400.0000,W,1,09,0.8,12.0,M,0.0,M,,");
+   nmea("GNRMC,120000.00,A,4000.0000,N,07400.0000,W,8.0,0.0,181226,,,A");
+  }else{qm_snapshot_t current;quartermaster_service_snapshot(&current);assert(current.has_fix&&current.gps_online);quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_STOP);}
+ }
  else quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_STOP);
 }
 static void reset(void){
@@ -130,6 +141,7 @@ int main(void){
  reset();mode=1;qm_snapshot_t view=run(QUARTERMASTER_OWNER_NATIVE);
  assert(records==2&&alerts==2&&view.wifi_unique==1&&view.ble_unique==1&&finished==1&&ble_starts==1&&ble_stops==1);
  reset();mode=3;view=run(QUARTERMASTER_OWNER_NATIVE);assert(records==1&&view.ble_unique==0);
+ reset();mode=5;view=run(QUARTERMASTER_OWNER_NATIVE);assert(!view.has_fix&&!view.gps_online);
  reset();stop_failures=2;run(QUARTERMASTER_OWNER_NATIVE);assert(ble_stops==3&&finished==1);
  reset();ble_busy=true;mode=1;view=run(QUARTERMASTER_OWNER_NATIVE);assert(records==1&&!ble_starts&&!ble_stops&&!view.ble_ok);
  reset();sd_busy=true;run(QUARTERMASTER_OWNER_NATIVE);assert(!finished&&!ble_starts);

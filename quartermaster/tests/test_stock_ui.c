@@ -66,6 +66,11 @@ int main(void){
  press(INPUT_BTN_BACK);assert(qm_ui_confirming());press(INPUT_BTN_BACK);assert(!qm_ui_confirming()&&navigation==SCREEN_NONE);
  press(INPUT_BTN_BACK);press(INPUT_BTN_OK);assert(s_leaving&&snapshot.finishing&&navigation==SCREEN_NONE);
  active=false;snapshot.running=snapshot.finishing=false;refresh(NULL);assert(navigation==SCREEN_GAMES_MENU&&!landscape&&rotations==before);
+ destroy();quartermaster_ui_open();press(INPUT_BTN_OK);press(INPUT_BTN_OK);refresh(NULL);
+ press(INPUT_BTN_BACK);press(INPUT_BTN_OK);assert(s_leaving);
+ active=false;snapshot.running=snapshot.finishing=false;snapshot.storage_errors=1;refresh(NULL);
+ assert(navigation==SCREEN_NONE&&!s_leaving);press(INPUT_BTN_BACK);assert(navigation==SCREEN_GAMES_MENU);
+ snapshot.storage_errors=0;
  destroy();quartermaster_ui_open();assert(qm_ui_is_booting());press(INPUT_BTN_OK);
  active=true;owner=QUARTERMASTER_OWNER_COMPANION;snapshot.running=true;
  unsigned prior_stops=stops;press(INPUT_BTN_BACK);assert(navigation==SCREEN_GAMES_MENU&&active&&stops==prior_stops);

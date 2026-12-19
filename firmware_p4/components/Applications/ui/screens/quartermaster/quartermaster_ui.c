@@ -124,8 +124,15 @@ static void refresh(lv_timer_t *timer) {
   (void)timer;
   quartermaster_service_snapshot(&s_view);
   if (s_leaving && !quartermaster_service_active()) {
-    ui_switch_screen(SCREEN_GAMES_MENU);
-    return;
+    s_leaving = false;
+    if (s_view.storage_errors != 0) {
+      ESP_LOGW(TAG, "Save incomplete; keeping the result visible");
+      led_signal_warning();
+      notify(NOTIFY_WARNING, "Save incomplete; review drive status");
+    } else {
+      ui_switch_screen(SCREEN_GAMES_MENU);
+      return;
+    }
   }
   qm_ui_palette_t colors = palette();
   qm_ui_retheme(&colors);

@@ -77,6 +77,9 @@ waits for stock capture and BLE-session shutdown before releasing queues and SD.
 If a shutdown acknowledgement fails, `finishing` remains visible while retrying.
 A client closing its own active view sends stop and waits for `active=0`;
 closing a native-owned read-only view sends no stop command.
+If saving reports storage errors, the native and embedded Companion views keep
+the result visible until the user explicitly leaves. Idle status clears live
+GPS flags; observation-time coordinates remain in saved alerts.
 
 Transport resources remain owned: Wi-Fi WebUI can block Wi-Fi survey and BLE
 Companion can block BLE survey. USB Companion is the intended simultaneous

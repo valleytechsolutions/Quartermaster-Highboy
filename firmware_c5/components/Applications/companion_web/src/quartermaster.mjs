@@ -102,7 +102,10 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
      const next=[];for(let page=1;page<=state.alert_pages;page++){const alert=await client.status(page);if(alert.id)next.push(alert);}
      const devices=[];for(let index=0;index<state.recent_count;index++){const item=await client.status(9+index);if(item.address)devices.push(item);}
      if(closed)break;alerts=next;recent=devices;busy=false;render(state);showAlert();showRecent();
-     if(closing&&(!state.active||state.owner!==1)){dialog.close();break;}
+     if(closing&&(!state.active||state.owner!==1)){
+      if(state.owner===1&&state.storage_errors){closing=false;message('Save incomplete. Review the errors and session files before closing.',true);}
+      else{dialog.close();break;}
+     }
     }catch(error){if(!closed){message(error.message+' · Retry Save & stop if a drive was running.',true);closing=false;}}
     finally{busy=false;}
    }

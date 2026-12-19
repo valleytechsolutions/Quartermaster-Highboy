@@ -29,7 +29,7 @@ successful compilation do not establish physical receiver, GPS or SD behavior.
 | Service lifecycle | Copied capture/GPS hints; BLE byte order and stale callbacks; pause/resume; Quiet; foreign radio ownership; allocation, SD, capture and write failures; disconnect/lease expiry; delayed BLE shutdown before resource release |
 | Native UI | Portrait entry from either orientation and restoration; boot replay; five-page navigation; theme changes; save/cancel; wait for cleanup; foreign owner; screen allocation failure; idempotent stop |
 | Host Link | Real cJSON handler serialization, summary/alert/device paging, control mapping, invalid requests, bounded output, busy ownership and allocation failures |
-| Companion adapter | Five Node tests passed: validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal |
+| Companion adapter | Six Node tests passed: validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility |
 | Static compiler evidence | Six build-evidence unit tests passed, including Windows compile-database paths; runtime heap/stack measurements remain pending |
 | Simulator control exercise | Start, Quiet, pause/resume, save confirmation/cancel, page navigation, idle baud change and a second session passed |
 | Independent file validation | Two exercised drive sessions: 25 located rows and five alerts. GPS-loss session: 20 unlocated observations, zero located rows and four alerts. No stock-profile radio records were synthesized |

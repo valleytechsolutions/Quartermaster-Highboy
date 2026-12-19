@@ -51,6 +51,8 @@ Save and exit waits for capture shutdown, pending records and checked file
 completion. Forced screen teardown requests the same asynchronous cleanup;
 resources stay reserved until the worker confirms release. Failure to stop BLE
 keeps cleanup pending and retries, rather than freeing resources still in use.
+An unsuccessful save remains visible for review before the user leaves. GPS
+status switches off after capture stops; historical alert coordinates stay saved.
 Opening a view of a Companion-owned drive does not transfer its ownership.
 
 ## Recording and alerts
