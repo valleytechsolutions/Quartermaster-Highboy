@@ -23,6 +23,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "quartermaster_service.h"
+#include "quartermaster_preferences.h"
 #include "spi_protocol.h"
 
 #define QM_HOST_VERSION       1U
@@ -33,10 +34,13 @@
 #define QM_HOST_PAUSE         2U
 #define QM_HOST_QUIET         3U
 #define QM_HOST_BAUD          4U
+#define QM_HOST_KEY_SET       5U
+#define QM_HOST_KEY_HEADER    2U
+#define QM_HOST_KEYS_PAGE     17U
 #define QM_HOST_SUMMARY       0U
 #define QM_HOST_ALERT_FIRST   1U
 #define QM_HOST_RECENT_FIRST  (QM_HOST_ALERT_FIRST + QM_ALERT_CAPACITY)
-#define QM_HOST_PAGE_COUNT    (QM_HOST_RECENT_FIRST + QM_RECENT_CAPACITY)
+#define QM_HOST_PAGE_COUNT    (QM_HOST_KEYS_PAGE + 1U)
 #define QM_HOST_US_PER_MS     1000U
 static const char *TAG = "HOST_QUARTERMASTER";
 
@@ -117,13 +121,27 @@ uint8_t host_quartermaster_handle(uint16_t command,
   if (out_length == NULL)
     return SPI_STATUS_INVALID_ARG;
   *out_length = 0;
-  if (payload == NULL || length != QM_HOST_PAYLOAD_BYTES || out == NULL ||
+  if (payload == NULL || length < QM_HOST_PAYLOAD_BYTES || out == NULL ||
       capacity < QM_HOST_REPLY_BYTES)
+    return SPI_STATUS_INVALID_ARG;
+  bool key_write = command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] == QM_HOST_KEY_SET;
+  if (key_write) {
+    if (length < QM_HOST_KEY_HEADER || length > QM_HOST_KEY_HEADER + QM_KEY_MAX_BYTES ||
+        !qm_credentials_valid((qm_credential_t)payload[1],
+                              (const char *)payload + QM_HOST_KEY_HEADER,
+                              length - QM_HOST_KEY_HEADER))
+      return SPI_STATUS_INVALID_ARG;
+  } else if (length != QM_HOST_PAYLOAD_BYTES)
     return SPI_STATUS_INVALID_ARG;
   uint8_t page = QM_HOST_SUMMARY;
   if (command == SPI_ID_HOST_QUARTERMASTER_CONTROL) {
     esp_err_t error = ESP_ERR_INVALID_ARG;
-    if (payload[0] == QM_HOST_START)
+    if (key_write) {
+      error = quartermaster_preferences_set((qm_credential_t)payload[1],
+                                            (const char *)payload + QM_HOST_KEY_HEADER,
+                                            length - QM_HOST_KEY_HEADER);
+      page = QM_HOST_KEYS_PAGE;
+    } else if (payload[0] == QM_HOST_START)
       error = quartermaster_service_start(QUARTERMASTER_OWNER_COMPANION);
     else if (payload[0] >= QM_HOST_STOP && payload[0] <= QM_HOST_BAUD)
       error = quartermaster_service_control(QUARTERMASTER_OWNER_COMPANION,
@@ -149,7 +167,19 @@ uint8_t host_quartermaster_handle(uint16_t command,
   }
   quartermaster_service_snapshot(view);
   bool ok = true;
-  if (page == QM_HOST_SUMMARY)
+  if (page == QM_HOST_KEYS_PAGE) {
+    qm_credentials_status_t status;
+    if (quartermaster_preferences_status(&status) != ESP_OK) {
+      free(view);
+      cJSON_Delete(json);
+      return SPI_STATUS_ERROR;
+    }
+    ok = cJSON_AddNumberToObject(json, "version", 1) != NULL &&
+         cJSON_AddNumberToObject(json, "present", status.present) != NULL &&
+         cJSON_AddNumberToObject(json, "available", status.available) != NULL &&
+         cJSON_AddNumberToObject(json, "sites", qm_credentials_sites(status.present)) != NULL &&
+         cJSON_AddBoolToObject(json, "upload_supported", false) != NULL;
+  } else if (page == QM_HOST_SUMMARY)
     ok = summary(json, view);
   else if (page < QM_HOST_RECENT_FIRST) {
     size_t index = page - QM_HOST_ALERT_FIRST;

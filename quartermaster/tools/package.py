@@ -52,7 +52,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for name in ('quartermaster_highboy_sim.exe', 'SDL2.dll'):
         copy(ROOT/'sim/build'/name, output/'simulator'/name)
-    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host')
+    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui')
     for name in tests:
         copy(ROOT/'sim/build'/f'qm_{name}_tests.exe', output/'verification'/f'qm_{name}_tests.exe')
     targets = {}
@@ -109,15 +109,19 @@ def main():
     notice=(REPO/'firmware_p4/components/Drivers/pins/board_pins.c').read_text(encoding='utf-8').split('#include',1)[0].strip()
     shell_notice='\n'.join('#'+line[2:] if line.startswith('//') else line for line in notice.splitlines())
     cmd_notice='\n'.join('rem'+line[2:] if line.startswith('//') else line for line in notice.splitlines())
-    (output/'launch-simulator.ps1').write_text(shell_notice+"\n\n$ErrorActionPreference='Stop'\n$location=Join-Path $PSScriptRoot 'simulator'\nStart-Process -FilePath (Join-Path $location 'quartermaster_highboy_sim.exe') -ArgumentList '--demo --stock' -WorkingDirectory $location -WindowStyle Normal\n",encoding='utf-8')
+    (output/'launch-simulator.ps1').write_text(shell_notice+"\n\n$ErrorActionPreference='Stop'\n$location=Join-Path $PSScriptRoot 'simulator'\nStart-Process -FilePath (Join-Path $location 'quartermaster_highboy_sim.exe') -ArgumentList '--stock' -WorkingDirectory $location -WindowStyle Normal\n",encoding='utf-8')
     (output/'Start Quartermaster Simulator.cmd').write_text('@echo off\n'+cmd_notice+'\npowershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0launch-simulator.ps1"\n',encoding='utf-8')
     markdown_notice=(ROOT/'README.md').read_text(encoding='utf-8').split('-->',1)[0]+'-->\n\n'
     (output/'README.md').write_text(markdown_notice+f"""# Quartermaster Highboy — stock app preview
 
 Source commit: `{commit}`. Official dev base: `{BASE}`.
 
-Open **Start Quartermaster Simulator.cmd** for the five-page synthetic preview.
-Enter starts/saves, arrows navigate, G toggles GPS, and closing saves the session.
+Open **Start Quartermaster Simulator.cmd** for the eight-selection home menu.
+Arrows select; Enter opens. Open Wardrive and press Enter to start. Escape returns
+Home while recording/alerts continue. G toggles GPS outside the key editor;
+closing saves. Settings → Keys accepts synthetic values for this run only:
+type/paste, Backspace, Ctrl+Enter saves, Escape cancels. Actual uploads and online
+key validation are not implemented; saved on-device keys prepare for that work.
 The simulator never scans the computer's radios.
 
 Firmware is the normal **TentacleOS_P4 / TentacleOS_C5** pair. Quartermaster

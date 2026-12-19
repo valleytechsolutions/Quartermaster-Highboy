@@ -18,5 +18,5 @@ set(QM_GPS_SOURCE "${VENDOR}/firmware_p4/components/Service/wardrive/wardrive_gp
 if(QM_STOCK_APP)
   set(QM_GPS_SOURCE "")
 endif()
-idf_component_register(SRCS "qm_core.c" "qm_wire.c" ${QM_GPS_SOURCE}
+idf_component_register(SRCS "qm_core.c" "qm_wire.c" "qm_credentials.c" ${QM_GPS_SOURCE}
   INCLUDE_DIRS "include" "${VENDOR}/firmware_p4/components/Service/wardrive/include" REQUIRES qm_classifier qm_radio_core)

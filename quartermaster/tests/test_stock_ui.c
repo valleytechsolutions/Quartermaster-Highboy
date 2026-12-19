@@ -27,6 +27,13 @@ static unsigned rotations,stops;
 static screen_id_t navigation;
 static quartermaster_owner_t owner;
 static qm_snapshot_t snapshot;
+static qm_credentials_status_t keys = {.available = true};
+esp_err_t quartermaster_preferences_status(qm_credentials_status_t *out) { *out = keys; return ESP_OK; }
+esp_err_t quartermaster_preferences_set(qm_credential_t field, const char *value, size_t length) {
+ if (!qm_credentials_valid(field, value, length)) return ESP_ERR_INVALID_ARG;
+ if (length) keys.present |= (1U << field); else keys.present &= ~(1U << field);
+ return ESP_OK;
+}
 static void (*handler)(const input_event_t *,void *);
 static lv_display_t *display;
 bool lvgl_glue_is_landscape(void){return landscape;}
@@ -58,15 +65,18 @@ int main(void){
  snapshot.storage_ok=snapshot.radio_ok=true;snapshot.gps_baud=9600;
  quartermaster_ui_open();assert(!landscape&&qm_ui_healthy()&&qm_ui_is_booting());
  press(INPUT_BTN_BACK);assert(!qm_ui_is_booting()&&navigation==SCREEN_NONE);
- for(unsigned i=0;i<5;i++)press(INPUT_BTN_RIGHT);assert(qm_ui_page()==0);
+ for(unsigned i=0;i<8;i++)press(INPUT_BTN_RIGHT);assert(qm_ui_is_home());
  current_theme.screen_base=lv_color_hex(0xffffff);current_theme.text_main=lv_color_hex(0x101010);current_theme.accent=lv_color_hex(0x004400);refresh(NULL);assert(qm_ui_healthy());
  press(INPUT_BTN_BACK);assert(navigation==SCREEN_GAMES_MENU&&landscape&&!qm_ui_healthy());
  destroy();unsigned before=rotations;landscape=false;lv_display_set_resolution(display,240,320);
- quartermaster_ui_open();press(INPUT_BTN_OK);press(INPUT_BTN_OK);assert(active);refresh(NULL);
+ quartermaster_ui_open();press(INPUT_BTN_OK);press(INPUT_BTN_OK);press(INPUT_BTN_OK);assert(active);refresh(NULL);
+ unsigned running_stops=stops;
+ press(INPUT_BTN_BACK);assert(qm_ui_is_home()&&active&&stops==running_stops);
+ for(unsigned i=0;i<8;i++){press(INPUT_BTN_RIGHT);press(INPUT_BTN_OK);assert(active&&stops==running_stops);press(INPUT_BTN_BACK);assert(qm_ui_is_home());}
  press(INPUT_BTN_BACK);assert(qm_ui_confirming());press(INPUT_BTN_BACK);assert(!qm_ui_confirming()&&navigation==SCREEN_NONE);
  press(INPUT_BTN_BACK);press(INPUT_BTN_OK);assert(s_leaving&&snapshot.finishing&&navigation==SCREEN_NONE);
  active=false;snapshot.running=snapshot.finishing=false;refresh(NULL);assert(navigation==SCREEN_GAMES_MENU&&!landscape&&rotations==before);
- destroy();quartermaster_ui_open();press(INPUT_BTN_OK);press(INPUT_BTN_OK);refresh(NULL);
+ destroy();quartermaster_ui_open();press(INPUT_BTN_OK);press(INPUT_BTN_OK);press(INPUT_BTN_OK);refresh(NULL);press(INPUT_BTN_BACK);assert(qm_ui_is_home());
  press(INPUT_BTN_BACK);press(INPUT_BTN_OK);assert(s_leaving);
  active=false;snapshot.running=snapshot.finishing=false;snapshot.storage_errors=1;refresh(NULL);
  assert(navigation==SCREEN_NONE&&!s_leaving);press(INPUT_BTN_BACK);assert(navigation==SCREEN_GAMES_MENU);
@@ -77,6 +87,6 @@ int main(void){
  active=false;snapshot.running=false;destroy();
  screen_failure=true;quartermaster_ui_open();assert(!qm_ui_healthy());press(INPUT_BTN_BACK);assert(navigation==SCREEN_GAMES_MENU);screen_failure=false;
  quartermaster_ui_stop();quartermaster_ui_stop();
- puts("PASS: native launcher entry/exit, portrait lease restoration, boot replay, five-page navigation, theme changes, save/cancel, foreign ownership, allocation failure and idempotent cleanup");
+ puts("PASS: native launcher entry/exit, portrait lease restoration, boot replay, home navigation without capture teardown, theme changes, save/cancel, foreign ownership, allocation failure and idempotent cleanup");
  return 0;
 }

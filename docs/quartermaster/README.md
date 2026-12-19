@@ -26,26 +26,42 @@ This is a development candidate: no shipped Highboy has been tested or flashed.
 
 ## Open and control
 
-The spyglass card opens the five-page app: Drive, Devices, Alerts, GPS and
-Settings. The original 46-frame boot animation plays on every opening, with its
-5,700 ms timeline retained. It uses the supplied artwork and a 240 × 128
-conversion without cropping. The UI follows the selected stock theme; artwork
-keeps its gold colors. Quartermaster temporarily selects portrait orientation
-and restores the prior orientation on exit, including entry from landscape.
+The spyglass card plays the supplied 46-frame, 5,700 ms boot animation, then
+opens an eight-selection home menu adapted to the 240 × 320 display:
+**Wardrive, Recon, Logs, Radio, Hardware, Settings, Stats and Node**. The UI follows
+the selected stock theme; the original artwork keeps its gold colors. Entry
+temporarily selects portrait and exit restores the previous orientation.
+
+| Selection | Current behavior |
+| --- | --- |
+| Wardrive | Start, pause/resume and save; Left/Right cycles drive, devices and GPS views |
+| Recon | Drive Alerts, received evidence and stable recent history; standalone Recon is not implemented |
+| Logs | Current/last-session result and storage location; use stock Storage after saving to browse older files |
+| Radio | Explains that Quartermaster LoRa/RTL-SDR integration is pending and stock apps are separate |
+| Hardware | GPS fix, coordinates, quality and errors; the shared header shows receiver availability |
+| Settings | Keys, GPS baud, alert sound/Quiet and upload availability |
+| Stats | Live current/last-drive counters, drops and storage errors; no historical aggregation |
+| Node | Explicitly reports that external-node management is not available |
 
 | Control | Behavior |
 | --- | --- |
-| Left / Right | Change page |
-| OK on Drive | Start, or open the save confirmation |
-| Up on Drive | Pause/resume observations |
-| Down on Drive | Toggle ten-minute Quiet |
-| Up / Down on Alerts | Browse the eight most recent alerts |
-| OK on Alerts / Settings | Toggle Quiet |
-| Up on Settings, idle | Cycle GPS baud |
-| Back while booting | Skip animation |
-| Back on Drive while recording | Confirm save and return to Apps after cleanup |
-| Back on Drive while idle | Return to the stock Apps carousel |
-| Back on other pages | Return to Drive |
+| Arrows on Home | Select a card in the two-column, four-row menu |
+| OK on Home | Open the selected destination |
+| Back inside a destination | Return Home; recording and alerts continue |
+| OK on Wardrive | Start, or open save confirmation |
+| Up / Down on Wardrive | Pause/resume / toggle ten-minute Quiet |
+| Left / Right on Wardrive | Cycle drive, recent devices and GPS views |
+| Up / Down on Recon | Browse the eight most recent alerts; OK toggles Quiet |
+| Up / Down then OK in Settings | Select and open an option; baud is locked during capture |
+| Back on Home while recording | Confirm save and return to Apps after cleanup |
+| Back on Home while idle | Return to Apps |
+| Back while booting | Skip the animation |
+
+The capture service continues while navigating within Quartermaster, including
+Home and key entry. The header retains recording time and alert count; new alerts
+appear in a global six-second banner. Quiet silences sound without hiding alerts.
+Explicit pause pauses observations and alerts. Leaving Quartermaster itself still
+saves/stops its owned drive; this is not background capture across other stock apps.
 
 Save and exit waits for capture shutdown, pending records and checked file
 completion. Forced screen teardown requests the same asynchronous cleanup;
@@ -94,7 +110,7 @@ midpoint approximation and its nearest valid fix; moving accuracy still needs
 measurement. BLE uses local receive-time GPS history. A later fix never
 backfills older records. GPS disconnect and UART overflow invalidate history.
 
-Sessions live at `/sdcard/quartermaster/session-*`. Located observations go to
+Sessions live in eight-hex-digit directories under `/sdcard/quartermaster/`. Located observations go to
 `wigle.csv`; unlocated observations stay in `observations.jsonl`; alert evidence
 goes to `alerts.jsonl`; `summary.json` records counts and errors. Repeat samples
 are bounded per device. Active files use `.part`; successful stop flushes,
@@ -107,9 +123,45 @@ to `/quartermaster/quartermaster.conf` on the card for watch/ignore patterns,
 category mask, repeat timing and initial GPS baud. Files can be inspected with
 the stock storage tools after the session has stopped.
 
+## Settings → Keys
+
+The key fields match the original Quartermaster: **WiGLE API Name**, **WiGLE API
+Token**, **WDGWars API Key** and **Wardrift API Key**. WiGLE is configured only
+when both fields are present. Status reports presence, not the saved value.
+
+On Highboy, Up/Down selects a field and OK opens a masked replacement editor.
+Arrows choose characters; OK types. The bottom row selects lowercase, uppercase,
+symbols, Delete or Save. Back cancels and clears the draft. Left on a saved field
+opens removal confirmation. Replacements start empty; old keys are never exposed.
+Values are limited to 256 visible ASCII characters; WiGLE API Name cannot contain
+a colon. A failed save stays visible and does not report success.
+
+Credentials are stored in the P4 `qm_keys` NVS namespace, separate from microSD
+sessions and exports. No getter returns secret values; status/Companion replies
+contain only set/unset flags. Temporary native buffers are cleared after use.
+Protection at rest follows the existing firmware's NVS/flash configuration; this
+feature does not enable flash encryption. Treat firmware/NVS backups as private.
+
+The embedded Companion's Settings provides masked replacement and two-step
+removal through the existing authenticated Host Link contract. Prefer the device
+editor or USB for entry: Host Link authentication does not encrypt Web/BLE
+payloads. No keys are sent to an external service by these controls.
+
+**Actual service uploads and online key testing are not implemented yet.** The
+stock C5 HTTP bridge only downloads; a bounded HTTPS upload sender and service
+receipt handling remain necessary. Logs and Settings explicitly show this limit.
+Saving keys does not mark any log uploaded, schedule a transfer or validate a key
+with WiGLE, WDGWars or Wardrift.
+
+The simulator exercises the same masked editor and validation, but only keeps
+configured/unconfigured flags for that run; it does not persist credentials or
+contact upload sites. Use synthetic keys when testing. Keyboard typing, Ctrl+V,
+Backspace and Ctrl+Enter (Save) supplement the device-style arrow controls.
+
 ## Companion
 
-**Apps → Quartermaster** in the embedded Companion provides start/save-stop,
+**Apps → Quartermaster** in the embedded Companion uses the same eight home
+selections and provides start/save-stop,
 pause, Quiet, baud, live status and alert history through the same service.
 The shared adapter works with the existing Web, BLE and USB Host Link transport
 interfaces. See the [protocol contract](../host_link/quartermaster-commands.md).
@@ -145,8 +197,8 @@ backing up the delivered hardware. These builds preserve stock power/charging
 services. They do not use the old preview's charge-disabled power policy.
 
 The [simulator guide](../../quartermaster/README.md) builds the same portable
-recorder, classifier and renderer. `--stock` selects the five-page stock app
-presentation. Native launcher/resource behavior is separately exercised with
+recorder, classifier and renderer. `--stock` selects the stock home menu and destinations. `--home-exercise`
+checks recording and alerts across navigation plus key entry/removal. Native launcher/resource behavior is separately exercised with
 the real lifecycle wrapper and service under hardware mocks; the simulator is
 not a complete TentacleOS emulator.
 

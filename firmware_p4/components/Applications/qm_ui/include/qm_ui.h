@@ -16,6 +16,7 @@
 #ifndef QM_UI_H
 #define QM_UI_H
 #include "qm_core.h"
+#include "qm_credentials.h"
 #include "lvgl.h"
 #ifdef __cplusplus
 extern "C" {
@@ -31,8 +32,36 @@ typedef enum {
   QM_ACTION_LORA_PROFILE,
   QM_ACTION_SDR,
   QM_ACTION_SDR_MODE,
-  QM_ACTION_SDR_TUNE
+  QM_ACTION_SDR_TUNE,
+  QM_ACTION_KEYS_REFRESH
 } qm_action_t;
+typedef enum {
+  QM_PAGE_WARDRIVE,
+  QM_PAGE_DEVICES,
+  QM_PAGE_RECON,
+  QM_PAGE_HARDWARE,
+  QM_PAGE_SETTINGS,
+  QM_PAGE_LORA,
+  QM_PAGE_SDR,
+  QM_PAGE_HOME,
+  QM_PAGE_LOGS,
+  QM_PAGE_RADIO,
+  QM_PAGE_STATS,
+  QM_PAGE_NODE,
+  QM_PAGE_KEYS,
+  QM_PAGE_KEY_EDITOR,
+  QM_PAGE_COUNT
+} qm_page_t;
+typedef bool (*qm_ui_key_save_cb_t)(qm_credential_t field, const char *value, size_t length);
+void qm_ui_credentials(const qm_credentials_status_t *status);
+void qm_ui_key_handler(qm_ui_key_save_cb_t callback);
+bool qm_ui_is_home(void);
+bool qm_ui_is_editing(void);
+bool qm_ui_keyboard_text(const char *value);
+void qm_ui_keyboard_backspace(void);
+void qm_ui_keyboard_save(void);
+void qm_ui_open_page(qm_page_t page);
+void qm_ui_request_stop(void);
 typedef void (*qm_ui_action_cb_t)(qm_action_t action);
 typedef struct {
   uint32_t background, surface, accent, text, muted, rule, warning;

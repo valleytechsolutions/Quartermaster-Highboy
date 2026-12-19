@@ -34,6 +34,14 @@ static const char *s_output = "sim-sessions";
 static SDL_AudioDeviceID s_audio;
 static qm_sdr_decoder_t s_decoder;
 static unsigned s_radio_step;
+static qm_credentials_status_t s_keys = {.available = true};
+static bool save_key(qm_credential_t field, const char *value, size_t length) {
+  if (!qm_credentials_valid(field, value, length)) return false;
+  if (length) s_keys.present |= (uint8_t)(1U << field);
+  else s_keys.present &= (uint8_t)~(1U << field);
+  qm_ui_credentials(&s_keys);
+  return true;
+}
 static bool alert(const qm_alert_t *entry,void *context) {
   bool saved=qm_storage_alert(entry,context);
   if (s_audio && !s_core.view.quiet && SDL_GetQueuedAudioSize(s_audio)<QM_TONES_RATE*2*6) {
@@ -53,6 +61,7 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
   lv_display_flush_ready(display);
 }
 static void action(qm_action_t action) {
+  if (action == QM_ACTION_KEYS_REFRESH) { qm_ui_credentials(&s_keys); return; }
   if (action==QM_ACTION_LORA) {
     s_core.view.lora.state=s_core.view.lora.state==QM_RECEIVER_LISTENING ? QM_RECEIVER_OFF : QM_RECEIVER_LISTENING;
     snprintf(s_core.view.lora.message,sizeof(s_core.view.lora.message),"Synthetic LoRa input");
@@ -172,10 +181,14 @@ static void snapshot(const char *path) {
 }
 int main(int argc, char **argv) {
   bool demo = false, headless = false, exercise = false, radio_demo=false, radio_exercise=false, stock=false;
+  bool home_exercise = false, page_requested = false;
+  const char *view_name = NULL;
   uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--demo")) demo = true;
     else if (!strcmp(argv[i], "--stock")) stock = true;
+    else if (!strcmp(argv[i], "--home-exercise")) { home_exercise = stock = true; run_ms = 20000; }
+    else if (!strcmp(argv[i], "--view") && i + 1 < argc) view_name = argv[++i];
     else if (!strcmp(argv[i],"--radio-demo")) radio_demo=true;
     else if (!strcmp(argv[i],"--radio-exercise")) { radio_demo=radio_exercise=demo=true; run_ms=20000; }
     else if (!strcmp(argv[i], "--exercise")) { exercise = true; run_ms = 16000; }
@@ -185,7 +198,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--snapshot") && i + 1 < argc) shot = argv[++i];
     else if (!strcmp(argv[i], "--snapshot-ms") && i + 1 < argc) shot_ms = (uint32_t)strtoul(argv[++i],NULL,10);
     else if (!strcmp(argv[i], "--review-state") && i+1<argc) review_state=argv[++i];
-    else if (!strcmp(argv[i], "--page") && i + 1 < argc) page = (unsigned)strtoul(argv[++i],NULL,10) % 7;
+    else if (!strcmp(argv[i], "--page") && i + 1 < argc) { page = (unsigned)strtoul(argv[++i],NULL,10) % 7; page_requested = true; }
     else if (!strcmp(argv[i], "--output") && i + 1 < argc) s_output = argv[++i];
     else { fprintf(stderr, "Unknown or incomplete option: %s\n", argv[i]); return 2; }
   }
@@ -196,6 +209,16 @@ int main(int argc, char **argv) {
   if (review_state && strcmp(review_state,"paused") && strcmp(review_state,"saving") &&
       strcmp(review_state,"storage-error") && strcmp(review_state,"radio-error") && strcmp(review_state,"long-alert") && strcmp(review_state,"capacity")) {
     fprintf(stderr,"Unknown review state\n"); return 2;
+  }
+  qm_page_t requested_view = QM_PAGE_HOME;
+  if (view_name != NULL) {
+    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor"};
+    bool found = false;
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+      if (!strcmp(view_name, names[i])) { requested_view = (qm_page_t)i; found = true; }
+    if (!found || !stock || requested_view == QM_PAGE_LORA || requested_view == QM_PAGE_SDR) {
+      fprintf(stderr, "Unknown or unavailable stock view\n"); return 2;
+    }
   }
   SDL_SetMainReady();
   if (headless) { SDL_setenv("SDL_VIDEODRIVER", "dummy", 1); SDL_setenv("SDL_AUDIODRIVER", "dummy", 1); }
@@ -222,6 +245,9 @@ int main(int argc, char **argv) {
   s_core.view.sdr.frequency_hz=100100000; s_core.view.sdr.sample_rate=1024000;
   qm_ui_configure(NULL, stock ? 5 : 7);
   qm_ui_init(action, true);
+  qm_ui_key_handler(save_key);
+  qm_ui_credentials(&s_keys);
+  SDL_StartTextInput();
   bool running = true, started = false, shot_done = false;
   unsigned scenario=0; uint32_t paused_count=0,scenario_time=0;
   uint32_t last_replay = 0, last_flush = 0, last_radio=0; unsigned step = 0;
@@ -229,7 +255,17 @@ int main(int argc, char **argv) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_QUIT) running = false;
+      else if (event.type == SDL_TEXTINPUT && qm_ui_is_editing()) qm_ui_keyboard_text(event.text.text);
       else if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+        if (qm_ui_is_editing()) {
+          if (event.key.keysym.sym == SDLK_BACKSPACE) { qm_ui_keyboard_backspace(); continue; }
+          if (event.key.keysym.sym == SDLK_RETURN && (event.key.keysym.mod & KMOD_CTRL)) { qm_ui_keyboard_save(); continue; }
+          if (event.key.keysym.sym == SDLK_v && (event.key.keysym.mod & KMOD_CTRL)) {
+            char *clipboard = SDL_GetClipboardText();
+            if (clipboard != NULL) { qm_ui_keyboard_text(clipboard); qm_credentials_wipe(clipboard, strlen(clipboard)); SDL_free(clipboard); }
+            continue;
+          }
+        }
         switch (event.key.keysym.sym) {
           case SDLK_LEFT: qm_ui_key(QM_KEY_LEFT); break;
           case SDLK_RIGHT: qm_ui_key(QM_KEY_RIGHT); break;
@@ -237,7 +273,7 @@ int main(int argc, char **argv) {
           case SDLK_DOWN: qm_ui_key(QM_KEY_DOWN); break;
           case SDLK_RETURN: qm_ui_key(QM_KEY_OK); break;
           case SDLK_ESCAPE: qm_ui_key(QM_KEY_BACK); break;
-          case SDLK_g: s_gps_lost = !s_gps_lost; break;
+          case SDLK_g: if (!qm_ui_is_editing()) s_gps_lost = !s_gps_lost; break;
           default: break;
         }
       }
@@ -246,8 +282,15 @@ int main(int argc, char **argv) {
     if (!qm_ui_is_booting() && !started) {
       if (demo) action(QM_ACTION_START);
       if (radio_demo) { action(QM_ACTION_LORA_PROFILE); action(QM_ACTION_LORA); action(QM_ACTION_SDR); }
-      if (exercise) { qm_ui_key(QM_KEY_OK); assert(s_core.view.running); scenario_time=now; }
-      for (unsigned i = 0; i < page; i++) qm_ui_key(QM_KEY_RIGHT);
+      if (exercise) { if (stock) qm_ui_open_page(QM_PAGE_WARDRIVE); qm_ui_key(QM_KEY_OK); assert(s_core.view.running); scenario_time=now; }
+      if (stock && page_requested) qm_ui_open_page((qm_page_t)page);
+      else if (!stock) for (unsigned i = 0; i < page; i++) qm_ui_key(QM_KEY_RIGHT);
+      if (view_name != NULL) {
+        if (requested_view == QM_PAGE_KEY_EDITOR) {
+          qm_ui_open_page(QM_PAGE_KEYS); qm_ui_key(QM_KEY_OK); qm_ui_keyboard_text("demo-fixture");
+        } else qm_ui_open_page(requested_view);
+      }
+      if (home_exercise) { qm_ui_key(QM_KEY_OK); qm_ui_update(&s_core.view, now); qm_ui_key(QM_KEY_OK); assert(s_core.view.running); scenario_time = now; }
       started = true;
     }
     if (exercise && started) {
@@ -264,15 +307,45 @@ int main(int argc, char **argv) {
         qm_ui_key(QM_KEY_BACK); assert(s_core.view.running);
         qm_ui_key(QM_KEY_OK); qm_ui_key(QM_KEY_OK); assert(!s_core.view.running && !s_store.failed);
         qm_ui_update(&s_core.view,now);
-        for (unsigned i=1;i<=4;i++) { qm_ui_key(QM_KEY_RIGHT); assert(qm_ui_page()==i); }
-        uint32_t baud=s_core.config.gps_baud; qm_ui_key(QM_KEY_UP); assert(s_core.config.gps_baud!=baud);
-        qm_ui_key(QM_KEY_BACK); assert(qm_ui_page()==0);
+        if (stock) qm_ui_open_page(QM_PAGE_SETTINGS);
+        else for (unsigned i=1;i<=4;i++) { qm_ui_key(QM_KEY_RIGHT); assert(qm_ui_page()==i); }
+        uint32_t baud=s_core.config.gps_baud;
+        if (stock) { qm_ui_key(QM_KEY_DOWN); qm_ui_key(QM_KEY_OK); } else qm_ui_key(QM_KEY_UP);
+        assert(s_core.config.gps_baud!=baud);
+        qm_ui_key(QM_KEY_BACK);
+        if (stock) { assert(qm_ui_is_home()); qm_ui_open_page(QM_PAGE_WARDRIVE); }
+        else assert(qm_ui_page()==0);
         scenario++;
       } else if (scenario==3 && elapsed>=5500) {
         qm_ui_key(QM_KEY_OK); assert(s_core.view.running); scenario++;
       } else if (scenario==4 && elapsed>=7500) {
         qm_ui_key(QM_KEY_OK); qm_ui_key(QM_KEY_OK); assert(!s_core.view.running && !s_store.failed); scenario++;
       }
+    }
+    if (home_exercise && started && now - scenario_time >= 1000) {
+      if (scenario < 8) {
+        assert(s_core.view.running && s_core.view.observations > paused_count);
+        paused_count = s_core.view.observations;
+        qm_ui_key(QM_KEY_BACK); assert(qm_ui_is_home());
+        qm_ui_key(QM_KEY_RIGHT); qm_ui_key(QM_KEY_OK);
+        assert(!qm_ui_is_home() && s_core.view.running);
+      } else if (scenario == 8) {
+        qm_ui_open_page(QM_PAGE_SETTINGS); qm_ui_key(QM_KEY_OK); assert(qm_ui_page() == QM_PAGE_KEYS);
+        qm_ui_key(QM_KEY_OK); assert(qm_ui_is_editing());
+        assert(qm_ui_keyboard_text("simulated-name")); qm_ui_keyboard_save();
+        assert(s_keys.present == 1 && s_core.view.running);
+        qm_ui_key(QM_KEY_DOWN); qm_ui_key(QM_KEY_OK);
+        assert(qm_ui_keyboard_text("simulated-token")); qm_ui_keyboard_save();
+        assert(qm_credentials_sites(s_keys.present) == 1);
+      } else if (scenario == 9) {
+        qm_ui_key(QM_KEY_LEFT); qm_ui_key(QM_KEY_BACK); assert(s_keys.present == 3);
+        qm_ui_key(QM_KEY_LEFT); qm_ui_key(QM_KEY_OK); assert(s_keys.present == 1);
+        assert(s_core.view.observations > paused_count && s_core.view.alert_count > 0);
+        qm_ui_open_page(QM_PAGE_WARDRIVE); qm_ui_key(QM_KEY_OK); qm_ui_key(QM_KEY_BACK);
+        assert(s_core.view.running); qm_ui_key(QM_KEY_OK); qm_ui_key(QM_KEY_OK);
+        assert(!s_core.view.running && !s_store.failed);
+      }
+      scenario++; scenario_time = now;
     }
     if (radio_exercise && now>10000 && s_core.view.sdr.mode==0) {
       while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);
@@ -292,6 +365,7 @@ int main(int argc, char **argv) {
     }
     qm_core_tick(&s_core, now);
     qm_snapshot_t rendered=s_core.view;
+    if (stock && !rendered.running) rendered.has_fix = rendered.gps_online = false;
     if (review_state) {
       if (!strcmp(review_state,"paused")) rendered.paused=true;
       else if (!strcmp(review_state,"saving")) rendered.finishing=true;
@@ -325,9 +399,11 @@ int main(int argc, char **argv) {
     qm_ui_key(QM_KEY_LEFT); qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
   }
   if (s_core.view.running) action(QM_ACTION_STOP);
+  if (home_exercise) { assert(scenario >= 10); puts("PASS: eight home destinations, background observations/alerts, masked key setup/removal, save/cancel"); }
   if (exercise) { assert(scenario==5); puts("PASS: GUI start, quiet, pause/resume, save confirmation/cancel, drive pages, GPS baud, second session"); }
   printf("observations=%lu located_rows=%lu alerts=%lu storage=%s\n", (unsigned long)s_core.view.observations,
     (unsigned long)s_core.view.rows_saved, (unsigned long)s_core.view.alert_count, s_core.view.storage_ok ? "ok" : "failed");
+  qm_ui_deinit();
   if (s_audio) SDL_CloseAudioDevice(s_audio);
   SDL_DestroyTexture(texture); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
   return s_core.view.storage_errors ? 1 : 0;

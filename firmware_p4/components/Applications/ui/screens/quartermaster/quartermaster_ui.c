@@ -24,6 +24,7 @@
 #include "notify_ui.h"
 #include "qm_ui.h"
 #include "quartermaster_service.h"
+#include "quartermaster_preferences.h"
 #include "ui_chrome.h"
 #include "ui_manager.h"
 #include "ui_metrics.h"
@@ -51,7 +52,21 @@ static qm_ui_palette_t palette(void) {
                            .warning = UI_COL_WARNING};
   return value;
 }
+static void key_status(void) {
+  qm_credentials_status_t status;
+  quartermaster_preferences_status(&status);
+  qm_ui_credentials(&status);
+}
+static bool key_save(qm_credential_t field, const char *value, size_t length) {
+  esp_err_t error = quartermaster_preferences_set(field, value, length);
+  key_status();
+  return error == ESP_OK;
+}
 static void action(qm_action_t value) {
+  if (value == QM_ACTION_KEYS_REFRESH) {
+    key_status();
+    return;
+  }
   esp_err_t error = ESP_ERR_NOT_SUPPORTED;
   if (value == QM_ACTION_START)
     error = quartermaster_service_start(QUARTERMASTER_OWNER_NATIVE);
@@ -92,6 +107,8 @@ void quartermaster_ui_open(void) {
   qm_ui_palette_t colors = palette();
   qm_ui_configure(&colors, QM_NATIVE_PAGES);
   qm_ui_init(action, false);
+  qm_ui_key_handler(key_save);
+  key_status();
   if (!qm_ui_healthy())
     goto unavailable;
   s_timer = lv_timer_create(refresh, QM_NATIVE_REFRESH_MS, NULL);
@@ -146,7 +163,7 @@ static void input(const input_event_t *event, void *context) {
     ui_switch_screen(SCREEN_GAMES_MENU);
     return;
   }
-  if (event->button == INPUT_BTN_BACK && !qm_ui_is_booting() && qm_ui_page() == 0) {
+  if (event->button == INPUT_BTN_BACK && !qm_ui_is_booting() && qm_ui_is_home()) {
     if (!quartermaster_service_active() ||
         quartermaster_service_owner() != QUARTERMASTER_OWNER_NATIVE) {
       ui_switch_screen(SCREEN_GAMES_MENU);
@@ -158,7 +175,7 @@ static void input(const input_event_t *event, void *context) {
     }
     if (!qm_ui_confirming()) {
       s_exit_confirm = true;
-      qm_ui_key(QM_KEY_OK);
+      qm_ui_request_stop();
       return;
     }
     s_exit_confirm = false;

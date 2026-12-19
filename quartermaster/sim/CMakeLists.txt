@@ -33,7 +33,7 @@ set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
 set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 add_subdirectory("${QM_LVGL_DIR}" lvgl)
-add_library(qm_core STATIC "${QM_CORE}/qm_radio_core/qm_tones.c" "${QM_CORE}/qm_radio_core/qm_radio_core.c" "${QM_CORE}/qm_core/qm_core.c" "${QM_CORE}/qm_core/qm_wire.c" "${QM_GPS}/wardrive_gps.c"
+add_library(qm_core STATIC "${QM_CORE}/qm_radio_core/qm_tones.c" "${QM_CORE}/qm_radio_core/qm_radio_core.c" "${QM_CORE}/qm_core/qm_core.c" "${QM_CORE}/qm_core/qm_wire.c" "${QM_CORE}/qm_core/qm_credentials.c" "${QM_GPS}/wardrive_gps.c"
   "${QM_CORE}/qm_classifier/qm_classifier.cpp"
   "${QM_CORE}/qm_classifier/ported/drive.cpp" "${QM_CORE}/qm_classifier/ported/signatures.cpp"
   "${QM_CORE}/qm_classifier/ported/zero_signatures.cpp" "${QM_CORE}/qm_classifier/ported/zero_wifi.cpp"
@@ -129,3 +129,19 @@ if(MINGW)
   target_link_options(qm_stock_host_tests PRIVATE -static-libgcc -static-libstdc++)
 endif()
 add_test(NAME stock_host COMMAND qm_stock_host_tests)
+
+add_executable(qm_credentials_tests "${QM_ROOT}/tests/test_credentials.c"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/quartermaster_preferences.c")
+target_include_directories(qm_credentials_tests BEFORE PRIVATE "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include")
+target_link_libraries(qm_credentials_tests PRIVATE qm_core)
+target_compile_options(qm_credentials_tests PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME credentials COMMAND qm_credentials_tests)
+add_executable(qm_home_ui_tests "${QM_ROOT}/tests/test_home_ui.cpp")
+target_link_libraries(qm_home_ui_tests PRIVATE qm_ui)
+target_compile_options(qm_home_ui_tests PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME home_ui COMMAND qm_home_ui_tests)
+if(MINGW)
+  target_link_options(qm_credentials_tests PRIVATE -static-libgcc -static-libstdc++)
+  target_link_options(qm_home_ui_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()

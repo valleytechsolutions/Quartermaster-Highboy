@@ -15,6 +15,7 @@
 
 #include "qm_test_hal.h"
 #include "quartermaster_service.h"
+#include "quartermaster_preferences.h"
 #include "host_link_quartermaster.h"
 #include "spi_protocol.h"
 #include "cJSON.h"
@@ -24,6 +25,14 @@
 #include <stdio.h>
 
 static qm_snapshot_t view;
+static qm_credentials_status_t keys = {.available = true};
+static unsigned key_writes;
+esp_err_t quartermaster_preferences_status(qm_credentials_status_t *out) { *out = keys; return ESP_OK; }
+esp_err_t quartermaster_preferences_set(qm_credential_t field, const char *value, size_t length) {
+ assert(qm_credentials_valid(field,value,length)); key_writes++;
+ if(length)keys.present|=1U<<field;else keys.present&=~(1U<<field);
+ return ESP_OK;
+}
 static bool active,allocation_failure;
 static unsigned calls,polls;
 static esp_err_t control_error;
@@ -70,7 +79,19 @@ int main(void){
   if(action)assert(last_control==(quartermaster_control_t)(action-1));
  }
  assert(calls==5&&polls==9);
- uint8_t payload=17;
+ json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,17);
+ assert(cJSON_GetObjectItem(json,"present")->valueint==0);cJSON_Delete(json);
+ uint8_t key_request[]={5,1,'s','e','c','r','e','t','-','f','i','x','t','u','r','e'};
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,sizeof(key_request),response,sizeof(response),&length)==SPI_STATUS_OK);
+ assert(key_writes==1&&keys.present==2&&strstr((char *)response,"secret")==NULL);
+ assert(strstr((char *)response,"\"upload_supported\":false")!=NULL);
+ key_request[3]=0;
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,sizeof(key_request),response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&key_writes==1);
+ key_request[1]=4;
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&key_writes==1);
+ key_request[1]=1;
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,2,response,sizeof(response),&length)==SPI_STATUS_OK&&keys.present==0);
+ uint8_t payload=18;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&length==0);
  payload=0;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);

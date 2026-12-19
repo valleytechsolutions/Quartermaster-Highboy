@@ -1,0 +1,84 @@
+// Copyright (c) 2025 HIGH CODE LLC
+//
+// TentacleOS is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// TentacleOS is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
+
+#include "qm_ui.h"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <initializer_list>
+static qm_core_t core;
+static qm_credentials_status_t keys={0,true};
+static bool fail_save;
+static unsigned saved,records,alerts,stops;
+static bool record(const qm_observation_t *,const wardrive_fix_t *,void *){records++;return true;}
+static bool alert(const qm_alert_t *,void *){alerts++;return true;}
+static bool key_save(qm_credential_t field,const char *value,size_t length){
+ assert(qm_credentials_valid(field,value,length));if(fail_save)return false;
+ if(length)keys.present|=1U<<field;else keys.present&=~(1U<<field);saved++;
+ qm_ui_credentials(&keys);return true;
+}
+static void action(qm_action_t value){
+ if(value==QM_ACTION_START)qm_core_start(&core,100);
+ else if(value==QM_ACTION_STOP){stops++;qm_core_stop(&core);}
+ else if(value==QM_ACTION_KEYS_REFRESH)qm_ui_credentials(&keys);
+}
+static bool contains(lv_obj_t *object,const char *value){
+ if(lv_obj_has_flag(object,LV_OBJ_FLAG_HIDDEN))return false;
+ if(lv_obj_check_type(object,&lv_label_class)&&strstr(lv_label_get_text(object),value))return true;
+ for(uint32_t i=0;i<lv_obj_get_child_count(object);i++)if(contains(lv_obj_get_child(object,i),value))return true;
+ return false;
+}
+static void bounds(lv_obj_t *object){
+ if(lv_obj_has_flag(object,LV_OBJ_FLAG_HIDDEN))return;
+ if(lv_obj_check_type(object,&lv_label_class)){
+  lv_area_t area;lv_obj_get_coords(object,&area);assert(area.x1>=0&&area.y1>=0&&area.x2<240&&area.y2<320);
+ }
+ for(uint32_t i=0;i<lv_obj_get_child_count(object);i++)bounds(lv_obj_get_child(object,i));
+}
+static void update(uint32_t now){qm_ui_update(&core.view,now);lv_obj_update_layout(lv_screen_active());bounds(lv_screen_active());}
+static void observe(unsigned sequence){
+ qm_observation_t entry={};entry.source=QM_WIFI;entry.rssi=-45;entry.mac[0]=2;entry.mac[5]=(uint8_t)sequence;
+ strcpy(entry.name,"FieldBeacon");entry.received_ms=1000+sequence*1000;
+ assert(qm_core_observe(&core,&entry));update(entry.received_ms);
+}
+int main(){
+ lv_init();lv_display_create(240,320);qm_config_t config;qm_config_defaults(&config);strcpy(config.patterns[0],"FieldBeacon*");
+ qm_core_init(&core,&config);core.record=record;core.alert=alert;core.view.storage_ok=core.view.radio_ok=core.view.ble_ok=true;
+ qm_ui_configure(nullptr,5);qm_ui_init(action,true);qm_ui_key_handler(key_save);qm_ui_credentials(&keys);
+ qm_ui_key(QM_KEY_OK);assert(qm_ui_is_home());update(100);
+ for(const char *name:{"Wardrive","Recon","Logs","Radio","Hardware","Settings","Stats","Node"})assert(contains(lv_screen_active(),name));
+ qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==QM_PAGE_WARDRIVE);qm_ui_key(QM_KEY_OK);assert(core.view.running);
+ const unsigned expected[]={QM_PAGE_RECON,QM_PAGE_LOGS,QM_PAGE_RADIO,QM_PAGE_HARDWARE,QM_PAGE_SETTINGS,QM_PAGE_STATS,QM_PAGE_NODE,QM_PAGE_WARDRIVE};
+ for(unsigned i=0;i<8;i++){
+  qm_ui_key(QM_KEY_BACK);assert(qm_ui_is_home());qm_ui_key(QM_KEY_RIGHT);qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==expected[i]);
+  observe(i);assert(core.view.running&&records==i+1&&stops==0);
+  if(i==0)assert(alerts>0&&contains(lv_screen_active(),"Alert:"));
+ }
+ qm_ui_open_page(QM_PAGE_SETTINGS);qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==QM_PAGE_KEYS);
+ qm_ui_key(QM_KEY_OK);assert(qm_ui_is_editing());assert(qm_ui_keyboard_text("fixture-secret+/_="));update(9500);
+ assert(!contains(lv_screen_active(),"fixture-secret"));assert(contains(lv_screen_active(),"********"));
+ observe(9);assert(core.view.running&&stops==0);
+ fail_save=true;qm_ui_keyboard_save();assert(qm_ui_is_editing()&&!saved);update(10500);assert(contains(lv_screen_active(),"Save failed"));
+ fail_save=false;qm_ui_keyboard_save();assert(!qm_ui_is_editing()&&saved==1&&keys.present==1);
+ qm_ui_key(QM_KEY_OK);assert(qm_ui_keyboard_text("discarded-value"));qm_ui_key(QM_KEY_BACK);assert(saved==1);
+ qm_ui_key(QM_KEY_LEFT);qm_ui_key(QM_KEY_BACK);assert(keys.present==1);
+ qm_ui_key(QM_KEY_LEFT);qm_ui_key(QM_KEY_OK);assert(keys.present==0&&saved==2);
+ qm_ui_key(QM_KEY_OK);char limit[257];memset(limit,'x',256);limit[256]=0;assert(qm_ui_keyboard_text(limit));
+ assert(!qm_ui_keyboard_text("y"));qm_ui_keyboard_backspace();assert(qm_ui_keyboard_text("z"));
+ assert(!qm_ui_keyboard_text("\n"));qm_ui_key(QM_KEY_BACK);assert(saved==2);
+ qm_ui_open_page(QM_PAGE_HOME);qm_ui_request_stop();update(12000);assert(qm_ui_confirming());
+ qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_request_stop();qm_ui_key(QM_KEY_OK);assert(!core.view.running&&stops==1);
+ qm_ui_deinit();puts("PASS: eight native home destinations, live recording/alerts across navigation, label bounds, key redaction/save failure/cancel/removal/limits, explicit stop");
+}

@@ -14,11 +14,19 @@
 // along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 const CONTROL=0x8b, STATUS=0x8c, POLL_MS=750;
+export const quartermasterSections=Object.freeze(['Wardrive','Recon','Logs','Radio','Hardware','Settings','Stats','Node']);
+export const quartermasterKeyLabels=Object.freeze(['WiGLE API Name','WiGLE API Token','WDGWars API Key','Wardrift API Key']);
 export const quartermasterControls=Object.freeze({start:0,stop:1,pause:2,quiet:3,baud:4});
 export function parseQuartermaster(bytes,page=0){
  if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>1024)throw Error('Invalid Quartermaster reply.');
  let value;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw Error('Invalid Quartermaster JSON.');}
  if(!value||Array.isArray(value)||typeof value!=='object')throw Error('Invalid Quartermaster snapshot.');
+ if(page===17){
+  if(value.version!==1||!Number.isInteger(value.present)||value.present<0||value.present>15||
+     ![0,1].includes(value.available)||!Number.isInteger(value.sites)||value.sites<0||value.sites>3||value.upload_supported!==false||
+     Object.keys(value).some(key=>!['version','present','available','sites','upload_supported'].includes(key)))throw Error('Invalid upload-key status.');
+  return value;
+ }
  if(page===0){
   if(value.version!==1)throw Error('Quartermaster needs compatible firmware.');
   for(const key of ['active','running','finishing','paused','quiet','gps','gps_online','storage','wifi','ble','saturated','owner'])
@@ -41,18 +49,62 @@ export function parseQuartermaster(bytes,page=0){
 }
 export function createQuartermasterClient(link){
  return {
-  async status(page=0){if(!Number.isInteger(page)||page<0||page>16)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
+  async status(page=0){if(!Number.isInteger(page)||page<0||page>17)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
+  async setKey(field,value){
+   if(!Number.isInteger(field)||field<0||field>3||typeof value!=='string'||value.length>256||
+      /[^\x21-\x7e]/.test(value)||(field===0&&value.includes(':')))throw Error('Use a valid key with up to 256 visible characters.');
+   const payload=new Uint8Array(2+value.length);payload[0]=5;payload[1]=field;
+   for(let i=0;i<value.length;i++)payload[i+2]=value.charCodeAt(i);
+   try{return parseQuartermaster(await link.command(0,CONTROL,payload),17);}finally{payload.fill(0);}
+  },
   async control(action){if(!Object.hasOwn(quartermasterControls,action))throw Error('Invalid Quartermaster action.');return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([quartermasterControls[action]])));}
  };
 }
 export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  const client=createQuartermasterClient(link),dialog=document.createElement('dialog');dialog.className='editor-dialog';
- dialog.innerHTML='<div class="panel-head"><div><h2>Quartermaster</h2><p>Wardriving · GPS · received-evidence alerts</p></div></div><dl class="details"><div><dt>Drive</dt><dd data-drive>Ready</dd></div><div><dt>Wi-Fi / BLE</dt><dd data-counts>—</dd></div><div><dt>Saved / unlocated</dt><dd data-rows>—</dd></div><div><dt>GPS</dt><dd data-gps>—</dd></div><div><dt>GPS quality</dt><dd data-gps-quality>—</dd></div><div><dt>Suppressed alerts</dt><dd data-suppressed>0</dd></div><div><dt>Receivers</dt><dd data-radios>—</dd></div><div><dt>Quiet</dt><dd data-quiet>Off</dd></div><div><dt>GPS baud</dt><dd data-baud>—</dd></div><div><dt>Dropped / errors</dt><dd data-errors>—</dd></div></dl><div class="toolbar"><button data-action="start">Start drive</button><button data-action="stop">Save & stop</button><button data-action="pause">Pause</button><button data-action="quiet">Quiet</button><button data-action="baud">Next GPS baud</button></div><h3>Recent devices</h3><div data-recent></div><h3 data-alert-title>No alerts</h3><p data-alert-name></p><p data-alert-reason></p><p data-alert-detail class="muted"></p><div class="toolbar"><button data-prev>Previous alert</button><button data-next>Next alert</button></div><p class="notice">Sessions are saved under /sdcard/quartermaster. Names and identities are received evidence, not authenticated identification. Wi-Fi WebUI can hold the Wi-Fi radio; BLE Companion can hold Bluetooth. Use USB Companion for both receivers.</p><p data-status role="status"></p><button data-close>Close</button>';
+ dialog.innerHTML=`<div class="panel-head"><div><h2>Quartermaster</h2><p data-drive>Ready</p><p data-live-alert aria-live="polite"></p><p data-status role="status"></p></div></div>
+ <div data-home class="toolbar">${quartermasterSections.map(name=>'<button data-nav="'+name+'">'+name+'</button>').join('')}</div>
+ <section data-pane="Wardrive" hidden><h3>Wardrive</h3><dl class="details"><div><dt>Wi-Fi / BLE</dt><dd data-counts>—</dd></div><div><dt>Saved / unlocated</dt><dd data-rows>—</dd></div></dl><div class="toolbar"><button data-action="start">Start drive</button><button data-action="stop">Save & stop</button><button data-action="pause">Pause</button></div></section>
+ <section data-pane="Recon" hidden><h3>Recon · Drive Alerts</h3><h4>Recent devices</h4><div data-recent></div><h4 data-alert-title>No alerts</h4><p data-alert-name></p><p data-alert-reason></p><p data-alert-detail class="muted"></p><div class="toolbar"><button data-prev>Previous alert</button><button data-next>Next alert</button></div><p class="notice">Received names and identities are evidence, not authenticated identification.</p></section>
+ <section data-pane="Logs" hidden><h3>Logs</h3><p>Sessions are saved under /sdcard/quartermaster. Browse saved files with stock Storage after saving the drive.</p><p>Service uploads are not connected yet. Keys can be configured in Settings.</p></section>
+ <section data-pane="Radio" hidden><h3>Radio</h3><p>Quartermaster LoRa/RTL-SDR integration is not available yet. Save the drive before using the separate stock radio apps.</p></section>
+ <section data-pane="Hardware" hidden><h3>Hardware</h3><dl class="details"><div><dt>GPS</dt><dd data-gps>—</dd></div><div><dt>GPS quality</dt><dd data-gps-quality>—</dd></div><div><dt>Receivers</dt><dd data-radios>—</dd></div></dl><p>Wi-Fi WebUI can hold the Wi-Fi radio; BLE Companion can hold Bluetooth. USB Companion allows both receivers.</p></section>
+ <section data-pane="Settings" hidden><h3>Settings</h3><dl class="details"><div><dt>Quiet</dt><dd data-quiet>Off</dd></div><div><dt>GPS baud</dt><dd data-baud>—</dd></div></dl><div class="toolbar"><button data-action="quiet">Quiet</button><button data-action="baud">Next GPS baud</button></div><h4>Keys</h4><p data-key-status>Reading key status…</p><label>Service credential<select data-key-field>${quartermasterKeyLabels.map((name,index)=>'<option value="'+index+'">'+name+'</option>').join('')}</select></label><label>New value<input type="password" data-key-value maxlength="256" autocomplete="off" spellcheck="false" placeholder="Saved values are never returned"></label><div class="toolbar"><button data-key-save>Save key</button><button data-key-remove>Remove key</button></div><p data-key-result role="status"></p><p class="notice">Prefer entering keys on the device or over USB. Host Link authenticates commands but does not encrypt Web/BLE payloads. Keys are stored on the device and are not tested online. Service uploads are not connected yet.</p></section>
+ <section data-pane="Stats" hidden><h3>Current / last drive</h3><dl class="details"><div><dt>Suppressed alerts</dt><dd data-suppressed>0</dd></div><div><dt>Dropped / storage errors</dt><dd data-errors>—</dd></div></dl><p>Historical totals are not available in this port.</p></section>
+ <section data-pane="Node" hidden><h3>Node</h3><p>External-node pairing and management are not available in this port.</p></section>
+ <div class="toolbar"><button data-home-back hidden>Home · keep recording</button><button data-close>Close Quartermaster</button></div>`;
  const $=selector=>dialog.querySelector(selector);
+ let keyBusy=false,removeArmed=false;
  let closed=false,closing=false,busy=false,active=false,owner=0,selectedId=0,alerts=[],recent=[],resolveDone;
  const done=new Promise(resolve=>resolveDone=resolve);
  const message=(text,error=false)=>{$('[data-status]').textContent=text;$('[data-status]').classList.toggle('error',error);};
+ const section=name=>{
+  for(const item of quartermasterSections)$('[data-pane="'+item+'"]').hidden=item!==name;
+  $('[data-home]').hidden=!!name;$('[data-home-back]').hidden=!name;
+  removeArmed=false;$('[data-key-remove]').textContent='Remove key';
+  if(name!=='Settings')$('[data-key-value]').value='';
+ };
+ for(const name of quartermasterSections)$('[data-nav="'+name+'"]').onclick=()=>section(name);
+ $('[data-home-back]').onclick=()=>section(null);
+ const keyStatus=status=>{
+  $('[data-key-status]').textContent=quartermasterKeyLabels.map((name,index)=>name+': '+((status.present&(1<<index))?'saved':'not set')).join(' · ');
+  $('[data-key-save]').disabled=$('[data-key-remove]').disabled=keyBusy||!status.available;
+ };
+ const updateKey=async clear=>{
+  if(busy||keyBusy||closed)return;
+  if(clear&&!removeArmed){removeArmed=true;$('[data-key-remove]').textContent='Confirm removal';return;}
+  const field=Number($('[data-key-field]').value||0),value=clear?'':$('[data-key-value]').value;
+  if(!clear&&!value){$('[data-key-result]').textContent='Enter a replacement value first.';return;}
+  keyBusy=busy=true;removeArmed=false;$('[data-key-remove]').textContent='Remove key';
+  $('[data-key-save]').disabled=$('[data-key-remove]').disabled=true;
+  try{const status=await client.setKey(field,value);if(!closed){keyStatus(status);$('[data-key-result]').textContent=clear?'Key removed.':'Key saved; not tested online.';}}
+  catch{if(!closed)$('[data-key-result]').textContent='Key was not saved. Check the connection and try again.';}
+  finally{$('[data-key-value]').value='';keyBusy=busy=false;if(!closed)$('[data-key-save]').disabled=$('[data-key-remove]').disabled=false;}
+ };
+ $('[data-key-save]').onclick=()=>updateKey(false);$('[data-key-remove]').onclick=()=>updateKey(true);
+ $('[data-key-field]').onchange=()=>{removeArmed=false;$('[data-key-remove]').textContent='Remove key';$('[data-key-value]').value='';};
  const showAlert=()=>{
+  $('[data-live-alert]').textContent=alerts[0]?'Latest alert: '+alerts[0].category:'';
   let index=alerts.findIndex(item=>item.id===selectedId);if(index<0)index=0;
   const alert=alerts[index];selectedId=alert?.id||0;
   $('[data-alert-title]').textContent=alert?alert.category+' · '+(index+1)+' / '+alerts.length:'No alerts';
@@ -91,8 +143,8 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  $('[data-prev]').onclick=()=>navigate(-1);$('[data-next]').onclick=()=>navigate(1);
  const close=()=>{closing=true;if((!active||owner!==1)&&!busy){dialog.close();return;}message('Saving and releasing receivers before closing…');};
  $('[data-close]').onclick=close;dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
- const disconnected=()=>dialog.close();link.addEventListener?.('disconnected',disconnected);
- dialog.addEventListener('close',()=>{closed=true;link.removeEventListener?.('disconnected',disconnected);dialog.remove();resolveDone();},{once:true});
+ const disconnected=()=>{$('[data-key-value]').value='';dialog.close();};link.addEventListener?.('disconnected',disconnected);
+ dialog.addEventListener('close',()=>{$('[data-key-value]').value='';closed=true;link.removeEventListener?.('disconnected',disconnected);dialog.remove();resolveDone();},{once:true});
  document.body.append(dialog);dialog.showModal();
  void(async()=>{
   while(!closed){
@@ -101,6 +153,8 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
      const state=closing&&active&&owner===1?await client.control('stop'):await client.status();if(closed)break;
      const next=[];for(let page=1;page<=state.alert_pages;page++){const alert=await client.status(page);if(alert.id)next.push(alert);}
      const devices=[];for(let index=0;index<state.recent_count;index++){const item=await client.status(9+index);if(item.address)devices.push(item);}
+     try{const keys=await client.status(17);if(closed)break;keyStatus(keys);}
+     catch{if(!closed){$('[data-key-status]').textContent='Key storage unavailable; drive status remains live.';$('[data-key-save]').disabled=$('[data-key-remove]').disabled=true;}}
      if(closed)break;alerts=next;recent=devices;busy=false;render(state);showAlert();showRecent();
      if(closing&&(!state.active||state.owner!==1)){
       if(state.owner===1&&state.storage_errors){closing=false;message('Save incomplete. Review the errors and session files before closing.',true);}
