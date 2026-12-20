@@ -94,6 +94,12 @@ int main(){
  qm_ui_key(QM_KEY_OK);assert(upload_cancels==1&&!upload.busy);update(11800);
  upload.upload.state=QM_UPLOAD_FAILED;upload.upload.error=QM_UPLOAD_REPLY;qm_ui_upload_status(&upload);update(11900);
  assert(contains(lv_screen_active(),"Unrecognized service reply"));
+ upload.busy=true;upload.site=QM_SITE_WARDRIFT;upload.upload.state=QM_UPLOAD_SENDING;upload.upload.error=0;
+ qm_ui_upload_status(&upload);update(11910);assert(contains(lv_screen_active(),"Wardrift"));
+ qm_ui_key(QM_KEY_BACK);assert(qm_ui_page()==QM_PAGE_LOGS);qm_ui_key(QM_KEY_OK);update(11920);
+ upload.busy=false;upload.upload.state=QM_UPLOAD_FAILED;upload.upload.error=QM_UPLOAD_AUTH;
+ qm_ui_upload_status(&upload);update(11930);
+ assert(contains(lv_screen_active(),"Wardrift")&&contains(lv_screen_active(),"API key not accepted"));
  qm_ui_open_page(QM_PAGE_HOME);qm_ui_request_stop();update(12000);assert(qm_ui_confirming());
  qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_request_stop();qm_ui_key(QM_KEY_OK);assert(!core.view.running&&stops==1);
  qm_ui_deinit();puts("PASS: eight native home destinations, live recording/alerts across navigation, label bounds, key redaction/save failure/cancel/removal/limits, explicit stop");

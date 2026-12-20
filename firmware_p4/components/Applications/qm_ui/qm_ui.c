@@ -793,6 +793,12 @@ static bool menu_update(char *line, size_t capacity) {
     text(s_footer, "OK Open    L First    R Next");
   } else if (s_page == QM_PAGE_UPLOAD) {
     bool active = s_upload.busy && !s_upload.listing;
+    if (active) {
+      s_upload_site = s_upload.site;
+      s_log.id = s_upload.file_id;
+      s_log.bytes = s_upload.total;
+      s_upload_confirm = false;
+    }
     bool matches = s_upload.file_id == s_log.id && s_upload.site == s_upload_site;
     const qm_upload_wire_t *upload = &s_upload.upload;
     uint32_t id = active ? s_upload.file_id : s_log.id,
