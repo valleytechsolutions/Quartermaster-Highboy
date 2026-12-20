@@ -120,7 +120,7 @@ static void worker(void *argument) {
   esp_err_t error = ESP_ERR_NO_MEM;
   if (!node || !records || !queue_bytes)
     goto cleanup;
-  qm_node_init(node, QM_NODE_JCMK, ((uint64_t)esp_random() << 32) | esp_random(), millis());
+  qm_node_init(node, s_view.kind, ((uint64_t)esp_random() << 32) | esp_random(), millis());
   QueueHandle_t queue =
       xQueueCreateStatic(NODE_QUEUE_DEPTH, sizeof(node_rx_t), queue_bytes, &s_queue_control);
   if (!queue)
@@ -146,7 +146,7 @@ static void worker(void *argument) {
   error = esp_now_register_send_cb(sent);
   if (error != ESP_OK)
     goto cleanup;
-  ESP_LOGI(TAG, "Passive JCMK node started");
+  ESP_LOGI(TAG, "Passive wardrive node started");
   uint32_t next_scan = millis() + 500U;
   while (!atomic_load(&s_stop) && millis() - atomic_load(&s_poll) < NODE_P4_LEASE_MS) {
     if (atomic_load(&s_tx_pending) && millis() - s_tx_started > 1000U) {
@@ -167,7 +167,7 @@ static void worker(void *argument) {
         wifi_scan_config_t scan = {.channel = channel,
                                    .show_hidden = true,
                                    .scan_type = WIFI_SCAN_TYPE_PASSIVE,
-                                   .scan_time.passive = 120};
+                                   .scan_time.passive = node->dwell_ms};
         esp_err_t result = esp_wifi_scan_start(&scan, true);
         if (result == ESP_OK) {
           uint16_t count = NODE_SCAN_RECORDS;
@@ -188,7 +188,7 @@ static void worker(void *argument) {
           error = ESP_FAIL;
           break;
         }
-        next_scan = millis() + 350U;
+        next_scan = millis() + (node->view.kind == QM_NODE_BISCUIT ? 650U : 350U);
       }
     }
     publish(node);
@@ -236,8 +236,8 @@ spi_status_t quartermaster_node_radio_command(
     if (length != 2 || p[0] > QM_NODE_PAIR || (p[0] == QM_NODE_STOP && p[1]))
       return SPI_STATUS_INVALID_ARG;
     if (p[0] == QM_NODE_START) {
-      if (p[1] != QM_NODE_JCMK)
-        return SPI_STATUS_UNSUPPORTED;
+      if (p[1] >= QM_NODE_KIND_COUNT)
+        return SPI_STATUS_INVALID_ARG;
       if (atomic_exchange(&s_active, true))
         return SPI_STATUS_BUSY;
       atomic_store(&s_stop, false);
@@ -250,6 +250,7 @@ spi_status_t quartermaster_node_radio_command(
       portENTER_CRITICAL(&s_lock);
       memset(&s_view, 0, sizeof(s_view));
       s_view.version = 1;
+      s_view.kind = p[1];
       s_view.active = 1;
       s_view.state = QM_NODE_SEARCHING;
       portEXIT_CRITICAL(&s_lock);

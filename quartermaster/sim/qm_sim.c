@@ -24,6 +24,14 @@
 #include <time.h>
 #include <math.h>
 #include <assert.h>
+/* Keep headless Windows exercises diagnostic instead of opening an assert dialog. */
+#ifdef _WIN32
+static void sim_assertion(const char *condition,unsigned line){
+ fprintf(stderr,"Simulator assertion at line %u: %s\n",line,condition);fflush(stderr);exit(3);
+}
+#undef assert
+#define assert(condition) ((condition)?(void)0:sim_assertion(#condition,__LINE__))
+#endif
 #define QM_SIM_WIDTH 240
 #define QM_SIM_HEIGHT 320
 static qm_core_t s_core;
@@ -112,13 +120,55 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
   lv_display_flush_ready(display);
 }
 static qm_node_view_t s_node_view={.version=1,.owner=2};
+static qm_node_t s_biscuit;
+static bool s_manager_running=false,s_manager_secure=false;
+static uint32_t s_node_scan,s_node_time;
+static const uint8_t SIM_MANAGER[6]={2,0,0,0,0,1};
+static void sim_manager_frame(unsigned type,const void *text,size_t length){
+ uint8_t p[212]={0};memcpy(p,"ENOW",4);p[4]=type;p[9]=length;
+ if(length)memcpy(p+11,text,length);
+ qm_node_receive(&s_biscuit,SIM_MANAGER,-42,p,sizeof(p),s_node_time);
+}
+static void sim_manager_role(void){
+ if(!s_biscuit.paired)return;
+ uint8_t role=1;
+ if(s_manager_running){
+   sim_manager_frame(5,&role,1);
+   const char plan[]="channels=1,6,11,36,104,108,149;dwell=120";
+   sim_manager_frame(10,plan,sizeof(plan)-1);
+ }else sim_manager_frame(8,NULL,0);
+}
+static bool sim_node_send(const uint8_t *to,const uint8_t *p,size_t length,void *context){
+ (void)to;(void)context;assert(length==212&&!memcmp(p,"ENOW",4));
+ if(p[4]==1){const char *reply=s_manager_secure?"encrypt=1;nodecfg=1":"encrypt=0;nodecfg=1";sim_manager_frame(2,reply,strlen(reply));}
+ if(p[4]==7&&s_manager_running)sim_manager_role();
+ return true; /* Synthetic manager, never a computer radio. */
+}
+static void sim_node_tick(uint32_t now){
+ s_node_time=now;
+ if(!s_node_view.active||s_node_view.kind!=QM_NODE_BISCUIT)return;
+ qm_node_tick(&s_biscuit,now,sim_node_send,NULL);
+ if(now-s_node_scan>=1000){
+   uint8_t channel=qm_node_next_channel(&s_biscuit);
+   if(channel){
+     uint8_t bssid[6]={2,0x51,0,0,0,channel};
+     qm_node_observe(&s_biscuit,bssid,"SIMULATED survey",channel,-48,3);s_node_scan=now;
+   }
+ }
+ s_node_view=s_biscuit.view;s_node_view.active=1;s_node_view.owner=0;
+ qm_ui_node_status(&s_node_view);
+}
 static bool node_action(unsigned action,unsigned value) {
- if(action==QM_NODE_STOP){s_node_view.active=0;s_node_view.state=QM_NODE_OFF;}
- else if(action==QM_NODE_PAIR&&value<s_node_view.count){s_node_view.state=QM_NODE_SCANNING;s_node_view.persisted=12;s_node_view.sent=12;s_node_view.observed=12;snprintf(s_node_view.message,sizeof(s_node_view.message),"Synthetic node / no radio");}
- else if(action==QM_NODE_START){
-   if(s_core.view.running){s_node_view.state=QM_NODE_ERROR;snprintf(s_node_view.message,sizeof(s_node_view.message),"Save drive before node mode");}
-   else if(value==QM_NODE_BISCUIT){s_node_view.kind=value;s_node_view.state=QM_NODE_UNSUPPORTED;snprintf(s_node_view.message,sizeof(s_node_view.message),"Biscuit C5 contract unavailable");}
-   else {memset(&s_node_view,0,sizeof(s_node_view));s_node_view.version=1;s_node_view.active=1;s_node_view.owner=0;s_node_view.state=QM_NODE_CHOOSE;s_node_view.count=1;s_node_view.candidates[0][0]=2;s_node_view.candidates[0][5]=1;s_node_view.rssi[0]=-45;}
+ s_node_time=SDL_GetTicks();
+ if(action==QM_NODE_STOP){s_node_view.active=0;s_node_view.state=QM_NODE_OFF;s_biscuit.view.active=0;}
+ else if(action==QM_NODE_PAIR&&value<s_node_view.count){
+   if(s_node_view.kind==QM_NODE_BISCUIT){if(!qm_node_pair(&s_biscuit,value,SDL_GetTicks()))return false;sim_node_tick(SDL_GetTicks());}
+   else {s_node_view.state=QM_NODE_SCANNING;s_node_view.persisted=12;s_node_view.sent=12;s_node_view.observed=12;snprintf(s_node_view.message,sizeof(s_node_view.message),"Synthetic node / no radio");}
+ }else if(action==QM_NODE_START){
+   if(s_node_view.active)return false;
+   if(s_core.view.running){s_node_view.kind=value;s_node_view.state=QM_NODE_ERROR;snprintf(s_node_view.message,sizeof(s_node_view.message),"Save drive before node mode");}
+   else if(value==QM_NODE_BISCUIT){qm_node_init(&s_biscuit,value,1,SDL_GetTicks());s_biscuit.view.active=1;s_node_view=s_biscuit.view;sim_node_tick(SDL_GetTicks());}
+   else {memset(&s_node_view,0,sizeof(s_node_view));s_node_view.version=1;s_node_view.active=1;s_node_view.owner=0;s_node_view.state=QM_NODE_CHOOSE;s_node_view.count=1;s_node_view.candidates[0][0]=2;s_node_view.candidates[0][5]=1;s_node_view.rssi[0]=-42;}
  }
  qm_ui_node_status(&s_node_view);return s_node_view.state<QM_NODE_ERROR;
 }
@@ -128,6 +178,7 @@ static bool save_theme(unsigned theme) {
  qm_theme_palette(theme,&colors); qm_ui_retheme(&colors); return true;
 }
 static void action(qm_action_t action) {
+  if(action==QM_ACTION_START&&s_node_view.active){snprintf(s_core.view.message,sizeof(s_core.view.message),"Stop node before local drive");return;}
   if (action == QM_ACTION_KEYS_REFRESH) { qm_ui_credentials(&s_keys); return; }
   if (action==QM_ACTION_LORA) {
     s_core.view.lora.state=s_core.view.lora.state==QM_RECEIVER_LISTENING ? QM_RECEIVER_OFF : QM_RECEIVER_LISTENING;
@@ -249,13 +300,16 @@ static void snapshot(const char *path) {
   if (surface != NULL) { SDL_SaveBMP(surface, path); SDL_FreeSurface(surface); }
 }
 int main(int argc, char **argv) {
+  bool biscuit_exercise=false,biscuit_demo=false;
   bool demo = false, headless = false, exercise = false, radio_demo=false, radio_exercise=false, stock=false;
   bool home_exercise = false, upload_exercise = false, page_requested = false, radio_faulted = false, radio_restarted = false;
   uint32_t radio_fault_observations = 0, radio_fault_alerts = 0;
   const char *view_name = NULL;
   uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0, initial_theme=0;
   for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i],"--theme") && i+1<argc) initial_theme=(unsigned)strtoul(argv[++i],NULL,10);
+    if (!strcmp(argv[i],"--biscuit-exercise")) {biscuit_exercise=stock=true;run_ms=22000;}
+    else if (!strcmp(argv[i],"--biscuit-demo")) {biscuit_demo=stock=true;}
+    else if (!strcmp(argv[i],"--theme") && i+1<argc) initial_theme=(unsigned)strtoul(argv[++i],NULL,10);
     else if (!strcmp(argv[i], "--demo")) demo = true;
     else if (!strcmp(argv[i], "--stock")) stock = true;
     else if (!strcmp(argv[i], "--home-exercise")) { home_exercise = stock = true; run_ms = 20000; }
@@ -355,6 +409,9 @@ int main(int argc, char **argv) {
           case SDLK_F5: s_upload_fixture = 4; break;
           case SDLK_F6: s_core.view.sdr.state=QM_RECEIVER_ERROR; snprintf(s_core.view.sdr.message,sizeof(s_core.view.sdr.message),"USB disconnected / simulated");break;
           case SDLK_F7: s_core.view.lora.state=QM_RECEIVER_ERROR;snprintf(s_core.view.lora.message,sizeof(s_core.view.lora.message),"LoRa busy / simulated");break;
+          case SDLK_F8: s_manager_running=!s_manager_running;sim_manager_role();break;
+          case SDLK_F9: sim_manager_frame(26,NULL,0);break;
+          case SDLK_F10: s_manager_secure=!s_manager_secure;sim_manager_frame(2,s_manager_secure?"encrypt=1":"encrypt=0",9);break;
           case SDLK_g: if (!qm_ui_is_editing()) s_gps_lost = !s_gps_lost; break;
           default: break;
         }
@@ -374,7 +431,23 @@ int main(int argc, char **argv) {
       }
       if (upload_exercise) { action(QM_ACTION_START); scenario_time = now; s_keys.present = 15; qm_ui_credentials(&s_keys); }
       if (home_exercise) { qm_ui_key(QM_KEY_OK); qm_ui_update(&s_core.view, now); qm_ui_key(QM_KEY_OK); assert(s_core.view.running); scenario_time = now; }
+      if(biscuit_exercise||biscuit_demo){
+        qm_ui_open_page(QM_PAGE_NODE);qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);
+        qm_ui_key(QM_KEY_OK);assert(s_node_view.state==QM_NODE_CHOOSE);
+        qm_ui_key(QM_KEY_OK);assert(s_biscuit.paired);
+        s_manager_running=biscuit_demo;sim_manager_role();scenario_time=now;
+      }
       started = true;
+    }
+    sim_node_tick(SDL_GetTicks());
+    if(biscuit_exercise&&started){
+      uint32_t elapsed=now-scenario_time;
+      if(scenario==0&&elapsed>=2000){assert(!s_biscuit.assigned&&!s_node_view.sent);s_manager_running=true;sim_manager_role();scenario++;}
+      else if(scenario==1&&elapsed>=4500){assert(s_biscuit.assigned&&s_node_view.sent&&!s_node_view.persisted);action(QM_ACTION_START);assert(!s_core.view.running&&s_node_view.active);qm_ui_key(QM_KEY_BACK);assert(s_node_view.active);scenario++;}
+      else if(scenario==2&&elapsed>=6000){s_manager_running=false;sim_manager_role();assert(!s_biscuit.assigned&&!s_biscuit.view.pending);qm_ui_key(QM_KEY_OK);scenario++;}
+      else if(scenario==3&&elapsed>=8000){s_manager_running=true;sim_manager_role();scenario++;}
+      else if(scenario==4&&elapsed>=10000){assert(s_biscuit.assigned);sim_manager_frame(26,NULL,0);assert(!s_biscuit.paired);node_action(QM_NODE_STOP,0);action(QM_ACTION_START);assert(s_core.view.running);scenario++;}
+      else if(scenario==5&&elapsed>=13000){assert(s_core.view.observations&&s_core.view.alert_count);action(QM_ACTION_STOP);scenario++;}
     }
     if (exercise && started) {
       uint32_t elapsed=now-scenario_time;
@@ -533,6 +606,8 @@ int main(int argc, char **argv) {
     qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
     puts("PASS: stock receiver navigation, LoRa and ADS-B logging, spectrum replay, USB loss/retry with continuing observations and alerts");
   }
+  if(biscuit_demo){assert(s_biscuit.assigned&&s_node_view.sent&&!s_node_view.persisted);}
+  if(biscuit_exercise){assert(scenario==6);puts("PASS: Biscuit protocol simulator discovery, pairing, waiting, Wi-Fi plan, reporting, navigation, stop/resume/release, local wardrive and alerts after node exit");}
   if (s_upload.busy) upload_finish(QM_UPLOAD_CANCELLED, QM_UPLOAD_OK);
   if (s_core.view.running) action(QM_ACTION_STOP);
   if (upload_exercise) { assert(scenario == 9); puts("PASS: saved log selection, three simulated service receipts, auth/rate/network/reply failures, cancellation; capture and alerts remained active"); }

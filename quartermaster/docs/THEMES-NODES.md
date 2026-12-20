@@ -71,19 +71,73 @@ owner has a separate 30-second lease. Radio initialization and cleanup failures
 retain ownership until recovery completes. ESP-NOW chat and node mode share an
 exclusive driver claim and cannot replace one another's callbacks.
 
-### Biscuit Ultra / Pro — not implemented
+### Biscuit Ultra / Pro
 
-The branded menu entry is present, but native Biscuit node operation is not yet
-implemented. Selecting it displays compatibility pending; shared control returns
-UNSUPPORTED. No radio or firmware change occurs.
+Highboy now has a native Wi-Fi node implementation for the plain-text Biscuit
+manager protocol used by Dragon-Detector. Both Ultra and Pro are intended
+manager targets; their physical interoperability has not been verified on
+Highboy. No Highboy has been available for this work.
 
-The official Biscuit documentation describes dedicated C5 nodes with assigned
-2.4/5 GHz channels. The public third-party integration guide documents BLE
-clients, and the published Pager ESP-NOW example documents a 6 GHz external node.
-Those reviewed references do not establish a complete native Highboy-compatible
-assignment/admission contract. The Pager example is not used to claim native C5
-compatibility. Completing this path requires a vendor-supported native node
-protocol/SDK and interoperability tests with both Ultra and Pro firmware versions.
+1. Save and stop the local drive and close Wi-Fi tools.
+2. Open Node → Biscuit node and press OK. In your manager's node discovery
+   interface, save the Highboy node if it is not already registered.
+3. Select your manager's MAC address on Highboy and press OK. The identity sent
+   to the manager is Quartermaster:1.0.0. The screen waits for a wardrive.
+4. Start a Wi-Fi wardrive on the manager. A Wi-Fi role and a valid channel plan
+   must both arrive and their confirmations must transmit before Highboy scans.
+5. Back leaves the node running inside Quartermaster; Left stops it. Leaving
+   the app stops its native-owned node. Verify records in the manager's log.
+
+This path follows Dragon-Detector's full-size legacy text frames and the
+Cardputer integration's discovery and optional role-token acknowledgement.
+It does not identify as a Pager or advertise 6 GHz capability. The C5 scans the
+manager's supported 2.4/5 GHz channels, including 104/108 when assigned; SDK
+regulatory restrictions still apply. Scans are passive. Observations are sent
+over ESP-NOW on channel 6, and the manager supplies time, location and storage.
+The GPIO GPS remains available for ordinary Highboy wardriving; it does not
+replace the manager's location in this node protocol.
+
+Encrypted manager sessions and non-Wi-Fi roles return an explicit unsupported
+state. The application never requests a manager security-mode change. BLE node
+roles, remote firmware replacement and Pager batch records are not implemented.
+
+The screen and Companion show observations, radio-confirmed sends and drops.
+Biscuit's legacy receipt does not confirm SD persistence, so its view says
+**Storage: check Biscuit log** and the shared persisted counter stays zero.
+A 64-entry bounded cache suppresses repeat reports for 60 seconds unless RSSI
+improves by at least 8 dB; a new role/plan resets it. The queue holds eight
+records, with three radio attempts per Biscuit record. Overflow and exhausted
+retries increment drops. The node holds channel 6 for at least 650 ms between
+single-channel passive scans; the manager's dwell is bounded to 40–300 ms.
+
+A stop notification or role zero stops scanning and discards queued records.
+Release or 30 seconds without a manager message returns to discovery and
+requires selection again. The node requests registration every 15 seconds;
+a Wi-Fi role expires after 45 seconds without renewal even if heartbeats
+continue. Unsupported or malformed channel plans never trigger a fallback scan.
+
+#### Shared contract
+
+Existing paired SPI v2 IDs remain 0x66 control and 0x67 status. Control is
+[action, value]: start [0, kind] (0 JCMK, 1 Biscuit), stop [1, 0], or
+pair [2, candidate_index] (0–3). The version-1 134-byte status layout is
+unchanged. Both chips use the same bounded codec and checked worker lifecycle.
+
+Host Link page 42 returns that status as JSON; action 12 wraps those same two
+control bytes. Thus Biscuit start is [12, 0, 1], stop [12, 1, 0] and pairing
+[12, 2, index]. Native and embedded Companion controls share the service.
+USB/BLE can carry node controls; a Wi-Fi Companion connection itself occupies
+the radio and receives busy rather than having its connection interrupted.
+
+#### Simulator
+
+Open Node → Biscuit node, start and pair with 02:00:00:00:00:01. F8 toggles
+the synthetic manager's wardrive, F9 releases the node, and F10 toggles its
+advertised encrypted/unsupported mode. No computer radio is accessed.
+--biscuit-demo opens a running synthetic node; --biscuit-exercise runs the
+production codec through discovery, pairing, waiting, assigned-channel reports,
+menu navigation, stop/resume and release, then verifies a local drive and alerts.
+The existing boot animation, branding, themes and other exercises remain intact.
 
 ## Upload destinations
 
@@ -109,10 +163,15 @@ Host tests cover palette persistence/failure, live navigation and label bounds;
 node discovery, pairing, malformed/stale/foreign packets, channel assignments,
 delivery framing, receipt semantics, queue limits and timer wrap; and both actual
 P4/C5 worker failure paths, exclusive ownership, disconnect lease and cleanup
-retry. Simulator node activity is synthetic and labeled. Firmware builds and host
+retry for both families. Biscuit tests include the role token, channel plans,
+5 GHz records, malformed frames, stop/release, unsupported modes and role expiry.
+Simulator node activity is synthetic and labeled. Firmware builds and host
 tests do not establish RF interoperability, scan coverage or runtime headroom.
 
-On arrival, test the selected JCMK core revision with real APs, GPS and SD storage;
+On arrival, record both Ultra and Pro firmware versions, save/register the node,
+verify 2.4/5 GHz records in each manager log, and test stop/restart, role renewal,
+release, channel changes, sustained scans and lost-link recovery. Also test the
+selected JCMK core revision with real APs, GPS and SD storage;
 confirm records and receipts independently; repeat core/C5 power loss, restart,
 scan errors, revoked ownership and repeated app entry/exit. Reboot to verify theme
 persistence and inspect both light and dark palettes on the physical display.
@@ -121,6 +180,8 @@ still needs to consume documented Host Link pages 41/42 and controls 11/12.
 
 ## Primary references
 
+- [Dragon-Detector native node reference](https://github.com/valleytechsolutions/Dragon-Detector/blob/cc08da2eb324ed53247e4f3ad31984c8a93fc0f7/firmware/include/node_link.h)
+- [Dragon-Detector node documentation](https://github.com/valleytechsolutions/Dragon-Detector/blob/cc08da2eb324ed53247e4f3ad31984c8a93fc0f7/docs/NODE-MODES.md)
 - [Quartermaster Cardputer source](https://github.com/valleytechsolutions/Quartermaster/tree/e294de051a24bdd1b1630ee45eab9400db7c3398)
 - [JCMK native transport](https://github.com/justcallmekoko/ESP32DualBandWardriver/blob/db98fed549079bb5f1e899e131bdcd75c553d3d0/src/WiFiOps.cpp)
 - [JCMK delivery framing](https://github.com/justcallmekoko/ESP32DualBandWardriver/blob/db98fed549079bb5f1e899e131bdcd75c553d3d0/src/DeliveryProtocol.h)

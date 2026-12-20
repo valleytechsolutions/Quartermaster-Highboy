@@ -92,7 +92,7 @@ static void worker(void *argument) {
     goto cleanup;
   /* Treat an ambiguous start as owned until a STOP/status exchange confirms cleanup. */
   started = true;
-  error = rpc(QM_NODE_START, QM_NODE_JCMK, &view);
+  error = rpc(QM_NODE_START, s_view.kind, &view);
   if (error == ESP_ERR_INVALID_STATE || error == ESP_ERR_INVALID_ARG ||
       error == ESP_ERR_NOT_SUPPORTED)
     started = false;
@@ -168,15 +168,6 @@ esp_err_t quartermaster_node_control(quartermaster_owner_t owner, unsigned actio
     return ESP_ERR_INVALID_ARG;
   if (atomic_load(&s_active))
     return ESP_ERR_INVALID_STATE;
-  if (value == QM_NODE_BISCUIT) {
-    portENTER_CRITICAL(&s_lock);
-    memset(&s_view, 0, sizeof(s_view));
-    s_view.kind = QM_NODE_BISCUIT;
-    s_view.state = QM_NODE_UNSUPPORTED;
-    snprintf(s_view.message, sizeof(s_view.message), "Biscuit native C5 contract unavailable");
-    portEXIT_CRITICAL(&s_lock);
-    return ESP_ERR_NOT_SUPPORTED;
-  }
   if (quartermaster_service_active())
     return ESP_ERR_INVALID_STATE;
   if (atomic_exchange(&s_active, true))

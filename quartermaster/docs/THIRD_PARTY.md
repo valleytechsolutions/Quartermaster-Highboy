@@ -39,3 +39,11 @@ implemented against that wire contract. Original JCMK and Biscuit Shop logos are
 reused from Quartermaster, with ownership and source notices in
 `quartermaster/assets/nodes/NOTICE.md`. Brand ownership is retained; menu placement
 does not imply an official partnership or endorsement.
+
+The Biscuit adapter references Valleytech Custom Solutions' Dragon-Detector
+native node link at cc08da2eb324ed53247e4f3ad31984c8a93fc0f7 and the Cardputer
+Quartermaster integration above. Its protocol facts are adapted to the C5
+worker with passive scans and explicit manager selection. Dragon-Detector's
+MIT notice is retained in [DRAGON-DETECTOR-LICENSE.txt](DRAGON-DETECTOR-LICENSE.txt).
+No Piglet source is included. These references do not establish Ultra/Pro
+hardware acceptance on Highboy.

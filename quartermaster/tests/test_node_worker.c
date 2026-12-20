@@ -19,6 +19,7 @@
 #include <string.h>
 #include "../../firmware_p4/components/Service/quartermaster/quartermaster_node.c"
 static void (*task)(void *);static res_request_t request;
+static unsigned expected_kind;
 static unsigned mode,delays,leases,grants,starts,stops,pairs;static uint32_t now;
 static bool task_fail,drive_active,remote_active;
 int xTaskCreatePinnedToCoreWithCaps(void (*fn)(void *),const char *name,uint32_t stack,void *arg,int prio,void *handle,int core,unsigned caps){
@@ -45,14 +46,14 @@ void vTaskDelay(uint32_t ms){
 esp_err_t spi_bridge_send_command(spi_id_t id,const uint8_t *p,uint8_t length,spi_header_t *response,uint8_t *out,size_t capacity,uint32_t timeout){
  assert(grants==1&&leases==1&&capacity==sizeof(qm_node_view_t)&&timeout==1000);
  if(id==SPI_ID_WIFI_QM_NODE_CONTROL){assert(length==2);
-   if(p[0]==QM_NODE_START){starts++;if(mode==3)return ESP_ERR_NOT_SUPPORTED;if(mode==4){remote_active=true;return ESP_ERR_TIMEOUT;}remote_active=true;}
+   if(p[0]==QM_NODE_START){assert(p[1]==expected_kind);starts++;if(mode==3)return ESP_ERR_NOT_SUPPORTED;if(mode==4){remote_active=true;return ESP_ERR_TIMEOUT;}remote_active=true;}
    else if(p[0]==QM_NODE_STOP){stops++;if(mode==4&&stops==1)return ESP_ERR_TIMEOUT;remote_active=false;}
    else {assert(p[0]==QM_NODE_PAIR);pairs++;}
  }else assert(id==SPI_ID_WIFI_QM_NODE_STATUS&&!length);
  qm_node_view_t view={.version=1,.state=remote_active?QM_NODE_CHOOSE:QM_NODE_OFF,.active=remote_active};
  memcpy(out,&view,sizeof(view));response->length=sizeof(view);return ESP_OK;
 }
-static void reset(unsigned test){mode=test;delays=leases=grants=starts=stops=pairs=0;now=0;task=NULL;task_fail=drive_active=remote_active=false;memset(&s_view,0,sizeof(s_view));atomic_store(&s_active,false);atomic_store(&s_stop,false);}
+static void reset(unsigned test){expected_kind=0;mode=test;delays=leases=grants=starts=stops=pairs=0;now=0;task=NULL;task_fail=drive_active=remote_active=false;memset(&s_view,0,sizeof(s_view));atomic_store(&s_active,false);atomic_store(&s_stop,false);}
 int main(void){
  for(unsigned i=0;i<8;i++){
    reset(i);quartermaster_owner_t owner=i==6?QUARTERMASTER_OWNER_COMPANION:QUARTERMASTER_OWNER_NATIVE;
@@ -64,7 +65,7 @@ int main(void){
  }
  reset(0);task_fail=true;assert(quartermaster_node_control(0,QM_NODE_START,0)==ESP_ERR_NO_MEM&&!atomic_load(&s_active));
  reset(0);drive_active=true;assert(quartermaster_node_control(0,QM_NODE_START,0)==ESP_ERR_INVALID_STATE&&!task);
- reset(0);assert(quartermaster_node_control(0,QM_NODE_START,QM_NODE_BISCUIT)==ESP_ERR_NOT_SUPPORTED&&!task&&!remote_active);
+ reset(0);expected_kind=1;assert(quartermaster_node_control(0,QM_NODE_START,QM_NODE_BISCUIT)==ESP_OK&&task);task(NULL);assert(starts==1&&stops==1&&!remote_active&&!leases&&!grants);
  assert(quartermaster_node_control(0,QM_NODE_PAIR,4)==ESP_ERR_INVALID_STATE);
- puts("PASS: node worker power/radio leases, own/foreign stop, pairing, disconnect lease, preemption, ambiguous start, cleanup retry, allocation failure and unsupported Biscuit");
+ puts("PASS: node worker power/radio leases, own/foreign stop, pairing, disconnect lease, preemption, ambiguous start, cleanup retry, allocation failure and Biscuit lifecycle");
 }

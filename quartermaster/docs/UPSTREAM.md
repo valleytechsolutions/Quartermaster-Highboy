@@ -69,9 +69,11 @@ arrival checklist. A fork, successful build or draft does not imply endorsement.
 ## Themes and node modes
 
 See [themes and native nodes](THEMES-NODES.md) for the new Settings palettes,
-native JCMK implementation, branded node menu, transport contracts and acceptance
-checks. Biscuit Ultra/Pro operation is not implemented; its menu reports the
-missing native protocol support. Node mode uses the C5 exclusively and cannot
+native JCMK and Biscuit Ultra/Pro Wi-Fi node implementations, branded node menu,
+shared transport contracts and acceptance checks. Biscuit follows the
+Dragon-Detector plain-text manager protocol; encrypted sessions and BLE roles
+are unsupported. Both manager models still require physical interoperability
+testing. Node mode uses the C5 exclusively and cannot
 run concurrently with the local drive or Wi-Fi upload. Theme changes and ordinary
 menu navigation preserve running captures and alerts. No physical acceptance is
 claimed for these additions.

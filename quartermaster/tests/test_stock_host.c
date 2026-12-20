@@ -29,7 +29,7 @@
 static qm_node_view_t node_view={.version=1,.owner=2};
 void quartermaster_node_snapshot(qm_node_view_t *out){*out=node_view;}
 esp_err_t quartermaster_node_control(quartermaster_owner_t owner,unsigned action,unsigned value){
- (void)owner;(void)action;return value==QM_NODE_BISCUIT?ESP_ERR_NOT_SUPPORTED:ESP_OK;
+ (void)owner;(void)action;(void)value;return ESP_OK;
 }
 void quartermaster_node_cancel(quartermaster_owner_t owner){(void)owner;}
 void quartermaster_node_keepalive(void){}
@@ -135,7 +135,7 @@ int main(void){
  theme_request[1]=QM_THEME_COUNT;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,theme_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
  json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,42);assert(cJSON_IsArray(cJSON_GetObjectItem(json,"cores")));cJSON_Delete(json);
  uint8_t node_request[]={12,QM_NODE_START,QM_NODE_BISCUIT};
- assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,node_request,3,response,sizeof(response),&length)==SPI_STATUS_UNSUPPORTED);
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,node_request,3,response,sizeof(response),&length)==SPI_STATUS_OK);
  node_request[1]=QM_NODE_PAIR;node_request[2]=4;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,node_request,3,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
  uint8_t payload=43;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&length==0);

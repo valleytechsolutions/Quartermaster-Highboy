@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../firmware_c5/components/Service/spi_bridge/quartermaster_node_radio.c"
+static unsigned family,scan_channel;
 static unsigned failure,allocations,delays,now_ms,claims,wifi_leases,initialized,deinits,ends,scans,tx;
 static bool task_failure;static void (*task)(void *);static esp_now_recv_cb_t callback;
 static esp_now_send_cb_t send_callback;
@@ -47,8 +48,8 @@ esp_err_t esp_now_del_peer(const uint8_t *mac){(void)mac;return ESP_OK;}
 bool esp_now_is_peer_exist(const uint8_t *mac){(void)mac;return false;}
 esp_err_t esp_now_add_peer(const esp_now_peer_info_t *peer){assert(peer->channel==6&&!peer->encrypt);return ESP_OK;}
 esp_err_t esp_now_send(const uint8_t *mac,const uint8_t *p,size_t n){(void)mac;assert(initialized&&n<=222&&!memcmp(p,"ENOW",4));tx++;send_callback(NULL,ESP_NOW_SEND_SUCCESS);return ESP_OK;}
-esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *scan,bool wait){assert(wait&&scan->scan_type==WIFI_SCAN_TYPE_PASSIVE&&scan->scan_time.passive==120);scans++;return ESP_OK;}
-esp_err_t esp_wifi_scan_get_ap_records(uint16_t *count,wifi_ap_record_t *records){assert(*count==16);*count=1;memset(records,0,sizeof(*records));records[0].bssid[0]=2;records[0].primary=1;records[0].rssi=-45;strcpy((char *)records[0].ssid,"Fixture");return ESP_OK;}
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *scan,bool wait){assert(wait&&scan->scan_type==WIFI_SCAN_TYPE_PASSIVE&&scan->scan_time.passive==120);scan_channel=scan->channel;scans++;return ESP_OK;}
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *count,wifi_ap_record_t *records){assert(*count==16);*count=1;memset(records,0,sizeof(*records));records[0].bssid[0]=2;records[0].primary=scan_channel;records[0].rssi=-45;strcpy((char *)records[0].ssid,"Fixture");return ESP_OK;}
 esp_err_t esp_wifi_clear_ap_list(void){return ESP_OK;}
 esp_err_t esp_wifi_set_channel(uint8_t ch,int second){assert(ch==6&&!second);return ESP_OK;}
 static spi_status_t control(unsigned action,unsigned value){uint8_t p[2]={action,value},out[255],length=0;return quartermaster_node_radio_command(SPI_ID_WIFI_QM_NODE_CONTROL,p,2,out,&length);}
@@ -56,24 +57,28 @@ void vTaskDelay(uint32_t ms){
  (void)ms;now_ms+=250;delays++;assert(delays<20);
  if(callback){
    const uint8_t mac[]={2,0,0,0,0,1};wifi_pkt_rx_ctrl_t ctrl={.rssi=-45};esp_now_recv_info_t info={.src_addr=mac,.rx_ctrl=&ctrl};
-   if(delays==1){uint8_t p[212]={0};memcpy(p,"ENOW",4);p[4]=2;p[9]=10;memcpy(p+11,"DELIVERY=2",10);callback(&info,p,sizeof(p));}
+   if(delays==1){uint8_t p[212]={0};memcpy(p,"ENOW",4);p[4]=2;const char *reply=family?"encrypt=0;nodecfg=1":"DELIVERY=2";p[9]=strlen(reply);memcpy(p+11,reply,p[9]);callback(&info,p,sizeof(p));}
    if(delays==2)assert(control(QM_NODE_PAIR,0)==SPI_STATUS_OK);
-   if(delays==3){const uint8_t p[]={69,78,79,87,5,1,0,1,0,39};callback(&info,p,sizeof(p));}
+   if(delays==3){
+     if(family){uint8_t p[212]={0};memcpy(p,"ENOW",4);p[4]=5;p[9]=1;p[11]=1;callback(&info,p,sizeof(p));
+       memset(p+5,0,207);p[4]=10;const char *plan="channels=1,36;dwell=120";p[9]=strlen(plan);memcpy(p+11,plan,p[9]);callback(&info,p,sizeof(p));
+     }else {const uint8_t p[]={69,78,79,87,5,1,0,1,0,39};callback(&info,p,sizeof(p));}
+   }
  }
- if(delays>=6)atomic_store(&s_stop,true);
+ if(delays>=12)atomic_store(&s_stop,true);
 }
 int main(void){
- for(unsigned i=0;i<=11;i++){
+ for(family=0;family<QM_NODE_KIND_COUNT;family++)for(unsigned i=0;i<=11;i++){
    failure=i;allocations=delays=now_ms=claims=wifi_leases=initialized=deinits=ends=scans=tx=0;task=NULL;callback=NULL;task_failure=false;
    memset(&s_view,0,sizeof(s_view));atomic_store(&s_active,false);
-   assert(control(QM_NODE_START,QM_NODE_JCMK)==SPI_STATUS_OK&&task);
-   assert(control(QM_NODE_START,QM_NODE_JCMK)==SPI_STATUS_BUSY);
+   assert(control(QM_NODE_START,family)==SPI_STATUS_OK&&task);
+   assert(control(QM_NODE_START,family)==SPI_STATUS_BUSY);
    task(NULL);assert(!claims&&!wifi_leases&&!initialized&&!s_queue&&!quartermaster_node_radio_active());
    if(i==0)assert(scans&&tx&&s_view.observed&&s_view.sent);
    if(i==9)assert(deinits==2);if(i==10)assert(ends==2);
  }
- task_failure=true;assert(control(QM_NODE_START,QM_NODE_JCMK)==SPI_STATUS_ERROR&&!quartermaster_node_radio_active());
- assert(control(QM_NODE_START,QM_NODE_BISCUIT)==SPI_STATUS_UNSUPPORTED);
+ family=QM_NODE_JCMK;task_failure=true;assert(control(QM_NODE_START,family)==SPI_STATUS_ERROR&&!quartermaster_node_radio_active());
+ assert(control(QM_NODE_START,QM_NODE_KIND_COUNT)==SPI_STATUS_INVALID_ARG);
  assert(control(QM_NODE_PAIR,4)==SPI_STATUS_INVALID_ARG);
  puts("PASS: C5 node PSRAM/queue/claim/start/callback failures, passive scanning, core selection, shared radio isolation and retained cleanup on driver failures");
 }

@@ -229,8 +229,9 @@ dedicated screen and real BLE/USB/Web sessions still need integration/acceptance
 
 Controls 11 and 12 are exactly two and three bytes respectively. Invalid lengths,
 IDs, indices and nonzero stop values return INVALID_ARG. A native-owned node
-returns BUSY to a different owner. Biscuit start returns UNSUPPORTED and leaves
-the radio untouched. Theme changes persist only after an NVS commit succeeds.
+returns BUSY to a different owner. Both kinds start asynchronously: Biscuit uses
+[12, 0, 1] and reports manager compatibility or role errors through status.
+Theme changes persist only after an NVS commit succeeds.
 
 Node page 42 has version 1; `kind` 0 JCMK / 1 Biscuit; state 0 off, 1 searching,
 2 choose core, 3 waiting assignment, 4 scanning, 5 stopping, 6 error, 7 unsupported;
@@ -238,7 +239,11 @@ Node page 42 has version 1; `kind` 0 JCMK / 1 Biscuit; state 0 off, 1 searching,
 `observed`, `sent`, `persisted`, `rejected`, `dropped`, `invalid`, `radio_errors`,
 `message` (at most 63 bytes), and `cores` (at most four objects with `address` and
 signed `rssi`). Counters are unsigned 32-bit. `sent` counts completed radio sends,
-including retries; `persisted` requires a core persistence receipt.
+including retries; `persisted` requires a core persistence receipt. Biscuit legacy
+receipts cannot establish persistence, so that counter stays zero and clients
+display "Storage: check Biscuit log". Its Wi-Fi scan requires role 1 plus a valid
+channel plan from the selected manager. Encrypted sessions and other roles are
+unsupported; stop/release and role/link expiry end scanning.
 
 Node start is asynchronous. A successful control response is not RF acceptance.
 Pair only a displayed candidate; an expired candidate cannot start scanning.

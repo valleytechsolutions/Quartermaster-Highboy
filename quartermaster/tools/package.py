@@ -74,7 +74,7 @@ def main():
     copy(ROOT/'stock-tests.log', output/'verification/native-tests.log')
     for name in ('stock-web-tests.log', 'stock-exports.log'):
         copy(ROOT/name, output/'verification'/name)
-    for name in ('VALIDATION.md', 'UPSTREAM.md', 'ALERTS.md', 'THIRD_PARTY.md', 'ADSB.md', 'THEMES-NODES.md'):
+    for name in ('VALIDATION.md', 'UPSTREAM.md', 'ALERTS.md', 'THIRD_PARTY.md', 'ADSB.md', 'THEMES-NODES.md', 'DRAGON-DETECTOR-LICENSE.txt', 'DRAGON-DETECTOR-LICENSE.txt.license'):
         copy(ROOT/'docs'/name, output/'documentation'/name)
     copy(REPO/'docs/quartermaster/README.md', output/'documentation/app-guide.md')
     copy(REPO/'docs/host_link/quartermaster-commands.md', output/'documentation/companion-contract.md')
@@ -160,8 +160,11 @@ share the same port. Use native controls for both C5 survey receivers plus SDR.
 Settings includes Follow system, Dark, Light, BWM and WDGWars. Node includes
 the original JCMK and Biscuit Shop logos. Native JCMK node mode reserves the C5
 and requires stopping the local drive; its simulator counterpart is synthetic.
-Biscuit Ultra/Pro node operation is not implemented: the entry explicitly shows
-compatibility pending. Read documentation/THEMES-NODES.md for exact limits.
+Biscuit Ultra/Pro Wi-Fi node mode uses the Dragon-Detector plain-text protocol.
+Encrypted sessions and BLE roles are unsupported; actual Ultra/Pro testing is
+still required. In the simulator, start/pair a Biscuit node, then F8 toggles its
+synthetic manager's wardrive; F9 releases it and F10 toggles the unsupported
+encrypted advertisement. Read documentation/THEMES-NODES.md for exact limits.
 External Companion client UI and real Web/BLE/USB acceptance also remain open.
 """,encoding='utf-8')
     for path in (output/'manifest.json',output/'quartermaster-highboy-source.zip',output/'rtl-sdr-managed-source.zip'):

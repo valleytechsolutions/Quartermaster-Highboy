@@ -29,7 +29,7 @@ successful compilation do not establish physical receiver, GPS or SD behavior.
 | Service lifecycle | Copied capture/GPS hints; BLE byte order and stale callbacks; pause/resume; Quiet; foreign radio ownership; allocation, SD, capture and write failures; disconnect/lease expiry; delayed BLE shutdown before resource release |
 | Native UI | Portrait entry from either orientation and restoration; boot replay; eight-selection home navigation during recording; masked key edit/save/remove/cancel; theme changes; save/cancel; wait for cleanup; foreign owner; screen allocation failure; idempotent stop |
 | Host Link | Real cJSON handler serialization, summary/alert/device paging, control mapping, invalid requests, bounded output, busy ownership and allocation failures |
-| Companion adapter | Seventeen Node.js tests passed, including theme/node contracts and live theme switching, receiver validation/routing/ownership, saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
+| Companion adapter | Eighteen Node.js tests passed, including theme/node contracts and live theme switching, receiver validation/routing/ownership, saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
 | Static compiler evidence | Six build-evidence unit tests passed, including Windows compile-database paths; runtime heap/stack measurements remain pending |
 | Simulator control exercise | All eight home selections while recording, alerts during navigation, key edit/remove/cancel, Start, Quiet, pause/resume, save confirmation/cancel, idle baud change and a second session passed |
 | Independent file validation | Home exercise: 50 located rows and ten alerts. Control exercise across two sessions: 30 located rows and six alerts. GPS-loss session: 20 unlocated observations, zero located rows and four alerts. No stock-profile radio records or credential values were exported |
@@ -71,7 +71,7 @@ The existing platform TLS time-validation limitation is documented in the app gu
 
 Separate online key validation, historical statistics, standalone Recon and
 managing a fleet of external nodes from Highboy remain unimplemented. Highboy's
-JCMK satellite mode is implemented; Biscuit satellite mode is not. Presence of a home card is not
+JCMK and Biscuit Wi-Fi satellite modes are implemented with the documented protocol limits. Presence of a home card is not
 a complete Cardputer feature-parity claim.
 
 Quartermaster's LoRa/RTL-SDR pages, receiver workers, shared-session logging,
@@ -170,9 +170,11 @@ objects and the export validator checks their bounds independently.
 ## Themes and node modes
 
 See [themes and native nodes](THEMES-NODES.md) for the new Settings palettes,
-native JCMK implementation, branded node menu, transport contracts and acceptance
-checks. Biscuit Ultra/Pro operation is not implemented; its menu reports the
-missing native protocol support. Node mode uses the C5 exclusively and cannot
+native JCMK and Biscuit Ultra/Pro Wi-Fi node implementations, branded node menu,
+shared transport contracts and acceptance checks. Biscuit follows the
+Dragon-Detector plain-text manager protocol; encrypted sessions and BLE roles
+are unsupported. Both manager models still require physical interoperability
+testing. Node mode uses the C5 exclusively and cannot
 run concurrently with the local drive or Wi-Fi upload. Theme changes and ordinary
 menu navigation preserve running captures and alerts. No physical acceptance is
 claimed for these additions.

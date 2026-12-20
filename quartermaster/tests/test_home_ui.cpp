@@ -123,11 +123,16 @@ int main(){
  }
  fail_save=true;qm_ui_key(QM_KEY_OK);update(12050);assert(contains(lv_screen_active(),"Could not save"));fail_save=false;
  qm_ui_open_page(QM_PAGE_NODE);update(12060);assert(contains(lv_screen_active(),"JCMK Wardriver")&&contains(lv_screen_active(),"Biscuit node"));
- qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);update(12070);assert(contains(lv_screen_active(),"Compatibility pending"));
+ qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);update(12070);assert(contains(lv_screen_active(),"Pair with your own manager"));
  qm_ui_key(QM_KEY_BACK);qm_ui_key(QM_KEY_UP);qm_ui_key(QM_KEY_OK);
  qm_node_view_t node={};node.state=QM_NODE_CHOOSE;node.count=4;
  for(unsigned i=0;i<4;i++){node.candidates[i][0]=2;node.candidates[i][5]=i;}
  qm_ui_node_status(&node);update(12080);assert(contains(lv_screen_active(),"02:00:00:00:00:03"));
+ qm_ui_key(QM_KEY_BACK);qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);
+ node.kind=QM_NODE_BISCUIT;node.state=QM_NODE_SCANNING;node.active=1;node.sent=12;
+ strcpy(node.message,"Passive scan / manager supplies GPS");qm_ui_node_status(&node);
+ for(unsigned theme=1;theme<QM_THEME_COUNT;theme++){assert(theme_save(theme));update(12100+theme);assert(contains(lv_screen_active(),"Storage: check Biscuit log")&&!contains(lv_screen_active(),"Saved by core"));}
+ assert(core.view.running&&stops==0);
  qm_ui_open_page(QM_PAGE_HOME);qm_ui_request_stop();update(12000);assert(qm_ui_confirming());
  qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_request_stop();qm_ui_key(QM_KEY_OK);assert(!core.view.running&&stops==1);
  qm_ui_deinit();puts("PASS: eight native home destinations, live recording/alerts across navigation, label bounds, key redaction/save failure/cancel/removal/limits, explicit stop");

@@ -376,6 +376,12 @@ static void build_page(void) {
                         i % 2 == 0 ? QM_UI_CREAM : QM_UI_MUTED);
     if (s_failed)
       return;
+    if (s_page == QM_PAGE_NODE_STATUS && !s_confirm) {
+      for (unsigned i = 1; i < 8; i++)
+        lv_obj_set_style_text_font(s_rows[i], &lv_font_montserrat_12, 0);
+      lv_label_set_long_mode(s_rows[3], LV_LABEL_LONG_WRAP);
+      lv_obj_set_height(s_rows[3], 40);
+    }
     if (s_page == 5 && !s_confirm) {
       for (unsigned i = 1; i < 8; i++)
         lv_obj_set_style_text_font(s_rows[i], &lv_font_montserrat_12, 0);
@@ -1111,15 +1117,22 @@ static bool menu_update(char *line, size_t capacity) {
     for (unsigned i = 0; i < 10; i++)
       text(s_rows[i], "");
     text(s_rows[0], s_node_selection == QM_NODE_JCMK ? "JUSTCALLMEKOKO" : "Biscuit Ultra / Pro");
-    if (s_node_selection == QM_NODE_BISCUIT) {
-      text(s_rows[1], "Compatibility pending");
-      text(s_rows[3], "Native C5 node protocol");
-      text(s_rows[4], "is not publicly documented.");
-      text(s_rows[6], "No radio changes are made.");
-      text(s_footer, "Back Nodes");
+    if (s_node.kind != s_node_selection) {
+      text(s_rows[1], s_node.active ? "Another node is running" : "Off");
+      text(s_rows[3],
+           s_node.active ? "Stop the current node first" : "Save drive, then start node");
+      text(s_rows[5], "Pair with your own manager");
+      text(s_rows[6], "Manager supplies GPS / logs");
+      text(s_footer, s_node.active ? "Left Stop   Back Nodes" : "OK Start   Back Nodes");
       return true;
     }
     text(s_rows[1], qm_node_state_name(s_node.state));
+    snprintf(line,
+             capacity,
+             "Ch %u / radio errors %lu",
+             s_node.channel,
+             (unsigned long)s_node.radio_errors);
+    text(s_rows[2], line);
     if (s_node.state == QM_NODE_CHOOSE) {
       for (unsigned i = 0; i < s_node.count && i < QM_NODE_CORES; i++) {
         const uint8_t *mac = s_node.candidates[i];
@@ -1144,7 +1157,10 @@ static bool menu_update(char *line, size_t capacity) {
                (unsigned long)s_node.observed,
                (unsigned long)s_node.sent);
       text(s_rows[5], line);
-      snprintf(line, capacity, "Saved by core %lu", (unsigned long)s_node.persisted);
+      if (s_node.kind == QM_NODE_BISCUIT)
+        snprintf(line, capacity, "Storage: check Biscuit log");
+      else
+        snprintf(line, capacity, "Saved by core %lu", (unsigned long)s_node.persisted);
       text(s_rows[6], line);
       snprintf(line,
                capacity,

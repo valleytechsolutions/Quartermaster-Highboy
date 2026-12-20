@@ -25,6 +25,8 @@ extern "C" {
 #define QM_NODE_CORES 4U
 #define QM_NODE_CHANNELS 40U
 #define QM_NODE_PENDING 8U
+#define QM_NODE_PLAN 42U
+#define QM_NODE_SEEN 64U
 #define QM_NODE_LEASE_MS 30000U
 typedef enum { QM_NODE_JCMK, QM_NODE_BISCUIT, QM_NODE_KIND_COUNT } qm_node_kind_t;
 typedef enum { QM_NODE_OFF, QM_NODE_SEARCHING, QM_NODE_CHOOSE, QM_NODE_WAITING,
@@ -44,6 +46,13 @@ typedef struct {
  uint8_t first,last,cursor; bool paired,assigned;
  qm_node_packet_t pending[QM_NODE_PENDING];
  uint32_t candidate_ms[QM_NODE_CORES];
+ /* Biscuit state stays in the worker's PSRAM allocation; the SPI view is unchanged. */
+ uint8_t plan[QM_NODE_PLAN],plan_count,plan_cursor,role,controls,control_tries;
+ uint8_t role_token[4],role_token_length,seen_cursor;
+ uint16_t dwell_ms;
+ uint32_t role_ms,next_identity,next_control;
+ bool configured;
+ struct { uint8_t mac[6]; int8_t rssi; uint32_t ms; bool used; } seen[QM_NODE_SEEN];
 } qm_node_t;
 typedef bool (*qm_node_send_t)(const uint8_t destination[6],const uint8_t *bytes,size_t length,void *context);
 void qm_node_init(qm_node_t *node,unsigned kind,uint64_t session,uint32_t now);

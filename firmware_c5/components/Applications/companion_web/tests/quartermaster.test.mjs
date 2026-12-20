@@ -276,3 +276,38 @@ test('theme choice recolors the live Companion dialog without stopping a drive',
   dialog.querySelector('[data-close]').onclick();await done;
  }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
 });
+
+test('Biscuit control pairs, reports without invented persistence, and stops only its owner',async()=>{
+ const previous=globalThis.document,dialog=new Element(),waiters=[],calls=[];
+ globalThis.document={createElement:()=>new Element(),body:{append(){}}};
+ globalThis.document.createElement=name=>name==='dialog'?dialog:new Element();
+ let node={version:1,kind:1,state:0,active:0,owner:2,channel:0,pending:0,observed:0,sent:0,persisted:0,rejected:0,dropped:0,invalid:0,radio_errors:0,message:'Off',cores:[]};
+ const link=new EventTarget();link.command=async(_category,op,payload)=>{
+  calls.push([op,...payload]);
+  if(op===0x8b&&payload[0]===12){
+   if(payload[1]===0){assert.equal(payload[2],1);node={...node,state:2,active:1,owner:1,message:'Select your Biscuit manager',cores:[{address:'02:00:00:00:00:01',rssi:-42}]};}
+   if(payload[1]===2)node={...node,state:4,observed:12,sent:12,message:'Passive scan / manager supplies GPS'};
+   if(payload[1]===1)node={...node,state:0,active:0,owner:2,message:'Stopped'};
+   return encode(node);
+  }
+  if(payload[0]===42)return encode(node);
+  if(payload[0]===41)return encode({version:1,theme:0,name:'Follow system'});
+  if(payload[0]===17)return encode({version:1,present:0,available:1,sites:0,upload_supported:true});
+  return encode({...state,active:0,running:0,owner:2});
+ };
+ try{
+  const done=showQuartermaster(link,{wait:()=>new Promise(resolve=>waiters.push(resolve))});await turn();
+  dialog.querySelector('[data-nav="Node"]').onclick();
+  await dialog.querySelector('[data-biscuit-start]').onclick();await turn();
+  assert.equal(dialog.querySelector('[data-node-pair]').disabled,false);
+  assert.equal(dialog.querySelector('[data-biscuit-start]').disabled,true);
+  await dialog.querySelector('[data-node-pair]').onclick();await turn();
+  assert.match(dialog.querySelector('[data-node-status]').textContent,/Biscuit:/);
+  assert.match(dialog.querySelector('[data-node-counts]').textContent,/Storage: check Biscuit log/);
+  assert.doesNotMatch(dialog.querySelector('[data-node-counts]').textContent,/Saved by core/);
+  dialog.querySelector('[data-home-back]').onclick();assert.equal(node.active,1);
+  await dialog.querySelector('[data-node-stop]').onclick();await turn();assert.equal(node.active,0);
+  assert.ok(!calls.some(call=>call[0]===0x8b&&call[1]!==12));
+  dialog.querySelector('[data-close]').onclick();await done;
+ }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
+});

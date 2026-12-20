@@ -58,6 +58,8 @@ jobs:
           quartermaster/sim/build/quartermaster_highboy_sim --headless --stock --home-exercise --output home-sessions
           quartermaster/sim/build/quartermaster_highboy_sim --headless --upload-exercise --output upload-sessions
           quartermaster/sim/build/quartermaster_highboy_sim --headless --stock --radio-exercise --output radio-sessions
+          quartermaster/sim/build/quartermaster_highboy_sim --headless --biscuit-exercise --output biscuit-sessions
+          python3 quartermaster/tools/check_exports.py biscuit-sessions
           python3 quartermaster/tools/check_exports.py radio-sessions
           python3 quartermaster/tools/check_exports.py upload-sessions
           python3 quartermaster/tools/check_exports.py home-sessions

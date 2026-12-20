@@ -85,6 +85,13 @@ The renderer is shared with the device. Desktop input/radio replay does not
 emulate the stock launcher, SPI bus, battery, GPIO or actual receiver timing.
 Host lifecycle tests compile the native wrapper/service separately with mocks.
 
+Biscuit Ultra/Pro Wi-Fi node mode is available under Node. The simulator uses
+the production protocol codec with a synthetic manager: F8 starts/stops its
+wardrive, F9 releases the node and F10 changes the advertised compatibility mode.
+Use --biscuit-demo for a running preview or --biscuit-exercise for the complete
+workflow. See [node setup and limits](docs/THEMES-NODES.md). Physical Ultra/Pro
+testing remains pending; encrypted sessions and BLE node roles are unsupported.
+
 ## Development and submission
 
 - [App architecture, hardware contract and deployment](../docs/quartermaster/README.md)
