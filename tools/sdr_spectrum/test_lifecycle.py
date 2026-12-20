@@ -62,7 +62,9 @@ static void vTaskDeleteWithCaps(void *p) {(void)p;}
 static int xTaskCreatePinnedToCoreWithCaps(void (*fn)(void*),const char *name,unsigned stack,void *arg,int priority,void *handle,int core,unsigned caps) {
  assert(caps==(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
  (void)name;(void)stack;(void)arg;(void)priority;(void)handle;(void)core;
- if(failure==1)return 0;task=fn;return pdPASS;
+ if(failure==1) return 0;
+ task=fn;
+ return pdPASS;
 }
 static size_t heap_caps_get_free_size(int caps) {
  assert(caps==(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
@@ -70,7 +72,8 @@ static size_t heap_caps_get_free_size(int caps) {
 }
 static void *heap_caps_malloc(size_t bytes,int caps) {
  assert((caps&MALLOC_CAP_SPIRAM)!=0);++allocations;
- if(failure==2 && allocations==2)return NULL;return malloc(bytes);
+ if(failure==2 && allocations==2) return NULL;
+ return malloc(bytes);
 }
 static void led_signal_error(void) {}
 static void led_signal_info(void) {}

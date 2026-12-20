@@ -35,7 +35,9 @@ void *heap_caps_calloc(size_t n,size_t size,unsigned caps){assert(caps&MALLOC_CA
 void *heap_caps_malloc(size_t n,unsigned caps){assert(caps&MALLOC_CAP_SPIRAM);return allocation_fail?NULL:malloc(n);}
 int xTaskCreatePinnedToCoreWithCaps(void (*fn)(void *),const char *name,uint32_t stack,void *arg,int priority,void *handle,int core,unsigned caps){
  (void)arg;(void)handle;assert(stack==8192&&priority==SYS_PRIO_BACKGROUND&&core==SYS_CORE_RADIO&&(caps&MALLOC_CAP_SPIRAM));
- if(task_fail)return 0;tasks[!strcmp(name,"qm_sdr")]=fn;return pdPASS;
+ if(task_fail) return 0;
+ tasks[!strcmp(name,"qm_sdr")]=fn;
+ return pdPASS;
 }
 void vTaskDeleteWithCaps(void *p){assert(!p);}
 int64_t esp_timer_get_time(void){return (int64_t)now_ms*1000;}
