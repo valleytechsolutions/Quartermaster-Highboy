@@ -126,7 +126,12 @@ simulated: F1 success, F2 rejected keys, F3 rate limit, F4 no network, F5 invali
 reply. Enter twice confirms; Escape returns to Logs without cancelling. Enter
 during upload cancels it. Actual firmware uploads use the keys in Settings and
 an existing Wi-Fi station connection; live provider acceptance is unverified.
-The simulator never scans the computer's radios.
+Radio opens separate LoRa and RTL-SDR cards. Enter starts/stops; Up changes the
+idle preset/mode, Down browses LoRa history or changes the idle SDR frequency.
+During ADS-B, Down pages aircraft. Escape returns to Radio/Home and keeps capture,
+alerts and receivers running. F6 simulates USB disconnection; F7 a LoRa error.
+Enter retries. Radio input and uploads are synthetic on the desktop; the simulator
+never scans the computer's radios.
 
 Firmware is the normal **TentacleOS_P4 / TentacleOS_C5** pair. Quartermaster
 opens from **Apps → Quartermaster**. These files are hardware-unverified build
@@ -144,9 +149,12 @@ Build dependencies remain pinned in the component manifests/lockfiles.
 
 Read documentation/VALIDATION.md for evidence and hardware acceptance. Relative
 source documentation links resolve after extracting the complete source archive.
-Quartermaster-specific LoRa/SDR controls are not wired into this stock app yet;
-existing stock radio apps remain separate. External Companion client UI and
-real Web/BLE/USB transport acceptance also remain open.
+The stock app includes receive-only SX1262 LoRa, RTL2832U/R820T2 spectrum and
+1090 MHz DF17 ADS-B, with shared drive logging. Receiver ownership, guarded USB
+power and stop/disconnect cleanup are implemented; actual RF reception and
+sustained coexistence still require the Highboy. USB Companion and USB SDR cannot
+share the same port. Use native controls for both C5 survey receivers plus SDR.
+External Companion client UI and real Web/BLE/USB acceptance also remain open.
 """,encoding='utf-8')
     for path in (output/'manifest.json',output/'quartermaster-highboy-source.zip',output/'rtl-sdr-managed-source.zip'):
         Path(str(path)+'.license').write_text(notice+'\n',encoding='utf-8')
