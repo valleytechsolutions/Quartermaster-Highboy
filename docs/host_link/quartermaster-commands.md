@@ -41,6 +41,8 @@ JSON objects, at most 1023 bytes excluding the transport's own response header.
 | 6, after:u32 LE | List four finalized logs after this session ID; zero starts the first page |
 | 7, site:u8, id:u32 LE | Start a Companion-owned upload of the selected session |
 | 8 | Cancel the Companion-owned upload |
+| 9, action:u8 | Receiver control: 0 LoRa start, 1 LoRa stop, 2 next preset, 3 SDR start, 4 SDR stop, 5 next mode, 6 next frequency |
+| 10 | Cancel both Companion-owned receivers; native owners are untouched |
 
 A drive-control reply is the summary below; credential writes return page 17. Start/stop are asynchronous: success
 confirms the request, not successful recording or saving. Poll `active`,
@@ -55,6 +57,10 @@ read-only to Companion. Before enabling a new drive, wait for `active=0`.
 | 9–16 | Recent device at index `byte-9`; absent entries are `{}` |
 | 17 | Credential presence and upload capability, schema version 1 |
 | 18 | Saved-log page and live upload snapshot, schema version 1 |
+| 19 | LoRa receiver status |
+| 20 | RTL-SDR receiver status and 64 spectrum bins |
+| 21–24 | LoRa packet at index `byte-21` |
+| 25–40 | Aircraft at index `byte-25` |
 
 Summary boolean fields are numeric 0/1: `active`, `running`, `finishing`,
 `paused`, `quiet`, `gps`, `gps_online`, `storage`, `wifi`, `ble`, `saturated`.
@@ -68,7 +74,7 @@ When `gps=1`, `latitude`, `longitude`, `satellites`, `hdop`, `speed_kmh` and
 no fresh fix exists; clients must not retain them as current.
 
 Device objects contain `name`, `address` (canonical six-byte MAC), `source`
-(1 Wi-Fi, 2 BLE), signed `rssi`, `channel` and monotonic `received_ms`.
+(1 Wi-Fi, 2 BLE, 3 LoRa evidence), signed `rssi`, `channel` and monotonic `received_ms`.
 Alert objects also contain `id`, `category`, `reason`, `confidence` (0–2) and
 `located` (0/1); located alerts include observation-time coordinates. Names and
 reasons are received evidence and must be rendered as text, never markup.
@@ -133,6 +139,47 @@ bytes accepted by C5 from bytes written to HTTP. Every operation validates the
 token. CANCEL is idempotent; active remains true until the network worker exits.
 OTA download/migration/flash and uploads exclude one another. Both processors
 must use the matching build; these are additions to the existing SPI v2 contract.
+
+## Receiver contract
+
+Control 9 is exactly two bytes; control 10 is exactly one. Values outside 0–6
+are INVALID_ARG. Control 9 replies with page 19 for actions 0–2, or page 20 for
+3–6; control 10 returns page 19. Start acknowledges an asynchronous request,
+not successful reception. Stop is idempotent when idle. Configuration changes
+require an idle receiver. An active receiver may be stopped only by its owner.
+Start while owned (even by the same client) returns BUSY; status polling is safe.
+
+All receiver pages have `version:1`. Pages 19/20 use numeric `state` (0 off,
+1 starting/stopping, 2 receiving, 3 error) and `owner` (0 native, 1 Companion,
+2 idle). **Owner, not state, determines whether cleanup is complete**. Error
+state may retain ownership while hardware drains. Both include `message`
+(up to 63 bytes), `frequency_hz`, `dropped` and bounded history `count`.
+
+Page 19 adds `profile` (0–4), `preset`, `bandwidth_khz`, `sf`, `packets`,
+`errors`, `malformed`; count is 0–4. Page 20 adds `mode` (0 spectrum, 1 ADS-B),
+`sample_rate`, `blocks`, `crc_errors`, `messages`, `peak_dbfs`,
+`peak_offset_hz`, and `spectrum` (exactly 64 integers, 0–100); count is 0–16.
+LoRa dropped means capture-queue loss; SDR dropped means IQ transport/ring loss.
+The drive summary separately counts capture-queue losses for both sources.
+
+Packet/aircraft pages include numeric `present` (0/1). Present packets contain
+`received_ms`, `frequency_hz`, `source`, `destination`, `packet_id`, `length`
+(1–255), signed `rssi`/`snr`, `protocol` (0 raw, 1 LoRaWAN, 2 mesh), `type`,
+`header_valid` (0/1), and `bytes` (exactly length × 2 hex characters). Present
+aircraft contain `icao` (24-bit), `callsign` (up to eight characters), `messages`,
+`has_altitude` (0/1) and `altitude_ft`. Packet headers are unauthenticated;
+CRC-valid aircraft broadcasts do not authenticate identity. Render received
+strings as text. Histories are live bounded snapshots, not frozen paginations.
+
+Receiver ownership is independent of drive/upload ownership. Valid requests
+renew the 30-second Companion lease; disconnect, expiry or control 10 requests
+receiver cleanup. Back/Home keeps reception running; explicit close waits for
+its owned receivers. Native app exit cancels only native receivers. Receiver
+errors do not stop a drive. USB SDR excludes USB Companion and other USB host
+owners; an accepted start can subsequently fail on USB ownership. Native or BLE
+control is required for SDR (BLE control may occupy BLE survey). The same
+handlers serve all Host Link transports; no dedicated external-client source
+was available to update outside the embedded adapter.
 
 ## Ownership and cancellation
 

@@ -56,7 +56,7 @@ static unsigned s_page_count = QM_UI_PAGES;
 #define QM_EDITOR_CONTROLS   5U
 #define QM_ALERT_NOTICE_MS   6000U
 static bool s_failed, s_stock, s_drive_tabs, s_key_clear;
-static unsigned s_home_selection, s_settings_selection, s_key_selection;
+static unsigned s_home_selection, s_settings_selection, s_key_selection, s_radio_selection;
 static unsigned s_editor_cursor, s_editor_map;
 static uint32_t s_notice_id, s_notice_until;
 static char s_key_draft[QM_KEY_MAX_BYTES + 1U], s_key_note[64];
@@ -230,6 +230,18 @@ static void build_page(void) {
       s_rows[i * 2] = label(s_tiles[i], 10, 3, 196, &lv_font_montserrat_14, QM_UI_CREAM);
       s_rows[i * 2 + 1] = label(s_tiles[i], 10, 23, 196, &lv_font_montserrat_12, QM_UI_MUTED);
     }
+  } else if (s_stock && s_page == QM_PAGE_RADIO && !s_confirm) {
+    for (unsigned i = 0; i < 2; i++) {
+      s_tiles[i] = box(s_body, 12, i * 66, 216, 58, QM_UI_SURFACE);
+      if (!s_tiles[i])
+        return;
+      lv_obj_set_style_radius(s_tiles[i], QM_MENU_RADIUS, 0);
+      lv_obj_set_style_border_width(s_tiles[i], QM_MENU_BORDER, 0);
+      s_rows[i * 2] = label(s_tiles[i], 10, 8, 196, &lv_font_montserrat_14, QM_UI_CREAM);
+      s_rows[i * 2 + 1] = label(s_tiles[i], 10, 32, 196, &lv_font_montserrat_12, QM_UI_MUTED);
+    }
+    s_rows[4] = label(s_body, 12, 141, 216, &lv_font_montserrat_12, QM_UI_MUTED);
+    s_rows[5] = label(s_body, 12, 159, 216, &lv_font_montserrat_12, QM_UI_MUTED);
   } else if (s_stock && s_page == QM_PAGE_LOGS && !s_confirm) {
     for (unsigned i = 0; i < QM_LOG_PAGE_SIZE; i++) {
       s_tiles[i] = box(s_body, 12, i * 44, 216, 40, QM_UI_SURFACE);
@@ -456,8 +468,8 @@ bool qm_ui_is_editing(void) {
   return s_stock && s_page == QM_PAGE_KEY_EDITOR;
 }
 void qm_ui_open_page(qm_page_t page) {
-  if (!s_stock || (unsigned)page >= QM_PAGE_COUNT || page == QM_PAGE_LORA || page == QM_PAGE_SDR ||
-      page == QM_PAGE_KEY_EDITOR || s_confirm || s_booting)
+  if (!s_stock || (unsigned)page >= QM_PAGE_COUNT || page == QM_PAGE_KEY_EDITOR || s_confirm ||
+      s_booting)
     return;
   qm_credentials_wipe(s_key_draft, sizeof(s_key_draft));
   s_key_clear = false;
@@ -602,7 +614,9 @@ static bool menu_key(qm_key_t key) {
     return true;
   }
   if (key == QM_KEY_BACK) {
-    qm_ui_open_page(s_page == QM_PAGE_KEYS ? QM_PAGE_SETTINGS : QM_PAGE_HOME);
+    qm_ui_open_page(s_page == QM_PAGE_KEYS                              ? QM_PAGE_SETTINGS
+                    : (s_page == QM_PAGE_LORA || s_page == QM_PAGE_SDR) ? QM_PAGE_RADIO
+                                                                        : QM_PAGE_HOME);
     return true;
   }
   if (s_page == QM_PAGE_HOME) {
@@ -664,6 +678,13 @@ static bool menu_key(qm_key_t key) {
       s_upload_action(
           QM_UPLOAD_LIST_ACTION, key == QM_KEY_LEFT ? 0 : s_upload.logs[s_upload.count - 1].id, 0);
     }
+    return true;
+  }
+  if (s_page == QM_PAGE_RADIO) {
+    if (key == QM_KEY_OK)
+      qm_ui_open_page(s_radio_selection ? QM_PAGE_SDR : QM_PAGE_LORA);
+    else if (key == QM_KEY_UP || key == QM_KEY_DOWN)
+      s_radio_selection = !s_radio_selection;
     return true;
   }
   if (s_page >= QM_PAGE_HOME)
@@ -872,13 +893,22 @@ static bool menu_update(char *line, size_t capacity) {
     }
     text(s_footer, "Live session totals     Back Home");
   } else if (s_page == QM_PAGE_RADIO) {
-    text(s_rows[0], "LoRa and RTL-SDR");
-    text(s_rows[1], "Use the stock radio apps");
-    text(s_rows[3], "Quartermaster integration");
-    text(s_rows[4], "is not available yet.");
-    text(s_rows[6], "Save this drive before leaving");
-    text(s_rows[7], "to open another radio app.");
-    text(s_footer, "Back Home");
+    const uint8_t states[] = {s_view.lora.state, s_view.sdr.state};
+    text(s_rows[0], "LoRa / SX1262");
+    text(s_rows[2], "RTL-SDR / R820T2");
+    for (unsigned i = 0; i < 2; i++) {
+      lv_obj_set_style_border_color(
+          s_tiles[i], lv_color_hex(i == s_radio_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
+      text(s_rows[i * 2 + 1],
+           states[i] == QM_RECEIVER_LISTENING  ? "Receiving"
+           : states[i] == QM_RECEIVER_STARTING ? "Starting / stopping"
+           : states[i] == QM_RECEIVER_ERROR    ? "Needs attention / open"
+                                               : "Off / open to configure");
+    }
+    text(s_rows[4], "Receive only / separate controls");
+    text(s_rows[5],
+         s_view.running ? "Drive and alerts stay active" : "Start a drive to save radio data");
+    text(s_footer, "Up / Down   OK Open   Back Home");
   } else if (s_page == QM_PAGE_NODE) {
     text(s_rows[0], "External nodes");
     text(s_rows[1], "Not available in this port");
@@ -1209,7 +1239,7 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
              (unsigned long)radio->packets,
              (unsigned long)(radio->malformed + radio->errors));
     text(s_rows[3], line);
-    if (radio->recent_count) {
+    if (radio->recent_count && radio->state == QM_RECEIVER_LISTENING) {
       const qm_lora_packet_t *packet = &radio->recent[s_selection % radio->recent_count];
       snprintf(line,
                sizeof(line),
@@ -1233,7 +1263,9 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
       text(s_rows[6], "Logs during a running drive");
       text(s_rows[7], "Receive only");
     }
-    text(s_footer, "OK Listen / Stop  Up Preset\nDown History  Left / Right Pages");
+    text(s_footer,
+         s_stock ? "OK Run/Stop   Up Preset   D History"
+                 : "OK Listen / Stop  Up Preset\nDown History  Left / Right Pages");
   } else if (s_page == 6) {
     const qm_sdr_view_t *radio = &view->sdr;
     text(s_rows[0],
@@ -1247,6 +1279,8 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
              radio->frequency_hz / 1e6,
              radio->sample_rate / 1e6);
     text(s_rows[1], line);
+    lv_label_set_long_mode(s_rows[2], LV_LABEL_LONG_DOT);
+    lv_obj_set_height(s_rows[2], 16);
     bool graph = !radio->mode && radio->state == QM_RECEIVER_LISTENING;
     for (unsigned i = 0; i < QM_SDR_BINS; i++) {
       if (graph) {
@@ -1281,7 +1315,7 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
     } else if (radio->mode && radio->state == QM_RECEIVER_LISTENING) {
       for (unsigned i = 0; i < 2; i++)
         if (i < radio->aircraft_count) {
-          const qm_aircraft_t *a = &radio->aircraft[i];
+          const qm_aircraft_t *a = &radio->aircraft[(s_selection + i) % radio->aircraft_count];
           snprintf(line,
                    sizeof(line),
                    "%06lX   %s",
@@ -1305,12 +1339,16 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
            radio->aircraft_count ? "Position decoding pending" : "Waiting for aircraft broadcasts");
     } else {
       text(s_rows[2], radio->message);
+      lv_label_set_long_mode(s_rows[2], LV_LABEL_LONG_WRAP);
+      lv_obj_set_height(s_rows[2], 40);
       text(s_rows[4], "Generic RTL2832U / R820T2");
-      text(s_rows[5], "Powered USB host adapter");
-      text(s_rows[6], "USB power output disabled");
+      text(s_rows[5], "Use the bottom USB-C port");
+      text(s_rows[6], "Guarded USB power / bias-T off");
       text(s_rows[7], radio->mode ? "Mode: ADS-B 1090" : "Mode: spectrum");
     }
-    text(s_footer, "OK Listen / Stop  Up Mode\nDown Tune (idle)  Left / Right Pages");
+    text(s_footer,
+         s_stock ? "OK Run/Stop  Up Mode  D Tune/List"
+                 : "OK Listen / Stop  Up Mode\nDown Tune (idle)  Left / Right Pages");
   }
 }
 void qm_ui_key(qm_key_t key) {
@@ -1387,8 +1425,12 @@ void qm_ui_key(qm_key_t key) {
       s_action(QM_ACTION_SDR);
     else if (key == QM_KEY_UP)
       s_action(QM_ACTION_SDR_MODE);
-    else if (key == QM_KEY_DOWN)
-      s_action(QM_ACTION_SDR_TUNE);
+    else if (key == QM_KEY_DOWN) {
+      if (s_view.sdr.mode && s_view.sdr.state == QM_RECEIVER_LISTENING)
+        s_selection++;
+      else
+        s_action(QM_ACTION_SDR_TUNE);
+    }
   } else if (s_page == 4) {
     if (key == QM_KEY_OK)
       s_action(QM_ACTION_QUIET);

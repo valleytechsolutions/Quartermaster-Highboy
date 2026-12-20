@@ -24,6 +24,7 @@
 #include "notify_ui.h"
 #include "qm_ui.h"
 #include "quartermaster_service.h"
+#include "quartermaster_radio.h"
 #include "quartermaster_preferences.h"
 #include "quartermaster_upload.h"
 #include "ui_chrome.h"
@@ -96,6 +97,19 @@ static void action(qm_action_t value) {
     error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_QUIET);
   else if (value == QM_ACTION_BAUD)
     error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_BAUD);
+  else if (value >= QM_ACTION_LORA && value <= QM_ACTION_SDR_TUNE) {
+    quartermaster_radio_control_t control =
+        value == QM_ACTION_LORA ? (quartermaster_radio_owner(false) != QUARTERMASTER_OWNER_COUNT
+                                       ? QUARTERMASTER_LORA_STOP
+                                       : QUARTERMASTER_LORA_START)
+        : value == QM_ACTION_LORA_PROFILE ? QUARTERMASTER_LORA_PROFILE
+        : value == QM_ACTION_SDR ? (quartermaster_radio_owner(true) != QUARTERMASTER_OWNER_COUNT
+                                        ? QUARTERMASTER_SDR_STOP
+                                        : QUARTERMASTER_SDR_START)
+        : value == QM_ACTION_SDR_MODE ? QUARTERMASTER_SDR_MODE
+                                      : QUARTERMASTER_SDR_TUNE;
+    error = quartermaster_radio_control(QUARTERMASTER_OWNER_NATIVE, control);
+  }
   if (error != ESP_OK) {
     ESP_LOGW(TAG, "Control unavailable: %s", esp_err_to_name(error));
     led_signal_warning();
@@ -143,6 +157,7 @@ unavailable:
   ui_input_set_screen_handler(input, NULL);
 }
 void quartermaster_ui_stop(void) {
+  quartermaster_radio_cancel(QUARTERMASTER_OWNER_NATIVE);
   quartermaster_upload_cancel(QUARTERMASTER_OWNER_NATIVE);
   quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_STOP);
   if (s_timer != NULL) {

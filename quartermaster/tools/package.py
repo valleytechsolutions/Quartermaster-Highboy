@@ -52,7 +52,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for name in ('quartermaster_highboy_sim.exe', 'SDL2.dll'):
         copy(ROOT/'sim/build'/name, output/'simulator'/name)
-    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui', 'upload', 'upload_http', 'upload_worker')
+    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui', 'upload', 'upload_http', 'upload_worker', 'stock_radio')
     for name in tests:
         copy(ROOT/'sim/build'/f'qm_{name}_tests.exe', output/'verification'/f'qm_{name}_tests.exe')
     targets = {}

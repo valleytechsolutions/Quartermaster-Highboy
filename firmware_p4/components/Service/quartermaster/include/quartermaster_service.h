@@ -32,6 +32,7 @@ typedef enum {
   QUARTERMASTER_BAUD,
   QUARTERMASTER_CONTROL_COUNT
 } quartermaster_control_t;
+bool quartermaster_service_radio_event(const qm_radio_event_t *event);
 bool quartermaster_storage_acquire(void);
 void quartermaster_storage_release(void);
 esp_err_t quartermaster_service_start(quartermaster_owner_t owner);

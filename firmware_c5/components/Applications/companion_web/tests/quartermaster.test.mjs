@@ -34,11 +34,11 @@ test('Quartermaster routes controls and paging through the common transport',asy
  await client.status();
  assert.deepEqual(calls,[[0,0x8b,0],[0,0x8b,1],[0,0x8b,2],[0,0x8b,3],[0,0x8b,4],[0,0x8c,0]]);
  await assert.rejects(client.control('invalid'));
- await assert.rejects(client.status(19));
+ await assert.rejects(client.status(41));
 });
 
 class Element extends EventTarget {
- constructor(){super();this.nodes=new Map();this.children=[];this.classList={toggle(){}};this.textContent='';}
+ constructor(){super();this.nodes=new Map();this.style={};this.children=[];this.classList={toggle(){}};this.textContent='';}
  querySelector(selector){if(!this.nodes.has(selector))this.nodes.set(selector,new Element());return this.nodes.get(selector);}
  close(){this.closed=true;this.dispatchEvent(new Event('close'));}
  showModal(){} remove(){} replaceChildren(){this.children=[];} append(item){this.children.push(item);} setAttribute(name,value){this[name]=value;}
@@ -195,5 +195,45 @@ test('Companion selects a saved log, confirms upload, keeps live drive status an
   assert.notEqual(dialog.querySelector('[data-counts]').textContent,previousCounts);assert.match(dialog.querySelector('[data-upload-error]').textContent,/remains live/);
   failStatus=false;await dialog.querySelector('[data-upload-cancel]').onclick();assert.equal(upload.state,8);
   assert.ok(commands.every(([op,a])=>op!==0x8b||a>=6));dialog.querySelector('[data-close]').onclick();await done;
+ }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
+});
+
+const lora={version:1,state:0,owner:2,count:0,message:'Off',frequency_hz:915000000,dropped:0,profile:0,preset:'Raw 915 SF7',bandwidth_khz:125,sf:7,packets:0,errors:0,malformed:0};
+const sdr={version:1,state:0,owner:2,count:0,message:'Off',frequency_hz:100100000,dropped:0,mode:0,sample_rate:1024000,blocks:0,crc_errors:0,messages:0,peak_dbfs:-120,peak_offset_hz:0,spectrum:Array(64).fill(0)};
+test('receiver pages validate ownership, bounded spectrum, packet bytes and aircraft',()=>{
+ assert.deepEqual(parseQuartermaster(encode(lora),19),lora);assert.deepEqual(parseQuartermaster(encode(sdr),20),sdr);
+ for(const bad of [{...lora,owner:3},{...lora,count:5},{...lora,profile:5}])assert.throws(()=>parseQuartermaster(encode(bad),19));
+ assert.throws(()=>parseQuartermaster(encode({...sdr,spectrum:Array(65).fill(0)}),20));assert.throws(()=>parseQuartermaster(encode({...sdr,spectrum:Array(64).fill(101)}),20));
+ const packet={version:1,present:1,received_ms:1000,frequency_hz:915000000,source:1,destination:2,packet_id:3,type:0,length:1,protocol:0,header_valid:0,bytes:'2a',rssi:-70,snr:8};
+ assert.deepEqual(parseQuartermaster(encode(packet),21),packet);assert.throws(()=>parseQuartermaster(encode({...packet,bytes:'<img>'}),21));
+ const aircraft={version:1,present:1,icao:0x40621d,messages:1,has_altitude:1,altitude_ft:38000,callsign:'TEST'};
+ assert.deepEqual(parseQuartermaster(encode(aircraft),40),aircraft);assert.throws(()=>parseQuartermaster(encode({...aircraft,icao:0x1000000}),40));
+});
+test('receiver commands use the shared Host Link route with strict action bounds',async()=>{
+ const calls=[];const client=createQuartermasterClient({command:async(category,operation,payload)=>{calls.push([category,operation,...payload]);return encode(payload[0]===9&&payload[1]>=3?sdr:lora);}});
+ for(let action=0;action<7;action++)await client.radio(action);await client.stopRadios();
+ assert.deepEqual(calls[3],[0,0x8b,9,3]);assert.deepEqual(calls[7],[0,0x8b,10]);
+ await assert.rejects(client.radio(7));await assert.rejects(client.radio(-1));await assert.rejects(client.status(41));
+});
+test('receiver navigation, stop ownership and disconnect leave drive polling available',async()=>{
+ const previous=globalThis.document,dialog=new Element(),calls=[],waiters=[];
+ globalThis.document={createElement:()=>new Element(),body:{append(){}}};globalThis.document.createElement=name=>name==='dialog'?dialog:new Element();
+ let radio={...lora,state:2,owner:1,packets:5};
+ const link=new EventTarget();link.command=async(category,operation,payload)=>{
+  calls.push([operation,...payload]);
+  if(operation===0x8b&&payload[0]===10){radio={...radio,owner:2,state:0};return encode(radio);}
+  if(operation===0x8b&&payload[0]===9){radio={...radio,owner:2,state:0};return encode(radio);}
+  if(payload[0]===19)return encode(radio);if(payload[0]===20)return encode(sdr);
+  if(payload[0]===17)return encode({version:1,present:0,available:1,sites:0,upload_supported:true});
+  return encode({...state,owner:0,active:1,running:1});
+ };
+ try{
+  const done=showQuartermaster(link,{wait:()=>new Promise(resolve=>waiters.push(resolve))});await turn();
+  dialog.querySelector('[data-nav="Radio"]').onclick();assert.equal(dialog.querySelector('[data-radio="1"]').disabled,false);
+  assert.match(dialog.querySelector('[data-lora-status]').textContent,/Receiving/);
+  dialog.querySelector('[data-home-back]').onclick();assert.ok(!calls.some(call=>call[0]===0x8b));
+  dialog.querySelector('[data-close]').onclick();assert.ok(!dialog.closed);
+  for(const resolve of waiters.splice(0))resolve();await turn();await done;
+  assert.ok(calls.some(call=>call[0]===0x8b&&call[1]===10));assert.ok(!calls.some(call=>call[0]===0x8b&&call[1]===1));
  }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
 });

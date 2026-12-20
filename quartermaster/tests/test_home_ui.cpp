@@ -100,6 +100,14 @@ int main(){
  upload.busy=false;upload.upload.state=QM_UPLOAD_FAILED;upload.upload.error=QM_UPLOAD_AUTH;
  qm_ui_upload_status(&upload);update(11930);
  assert(contains(lv_screen_active(),"Wardrift")&&contains(lv_screen_active(),"API key not accepted"));
+ qm_ui_open_page(QM_PAGE_RADIO);update(12000);assert(contains(lv_screen_active(),"LoRa / SX1262"));
+ qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==QM_PAGE_LORA);update(12000);
+ core.view.lora.state=QM_RECEIVER_ERROR;strcpy(core.view.lora.message,"LoRa busy in another app");update(12000);assert(contains(lv_screen_active(),"LoRa busy"));
+ qm_ui_key(QM_KEY_BACK);assert(qm_ui_page()==QM_PAGE_RADIO);qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==QM_PAGE_SDR);
+ core.view.sdr.state=QM_RECEIVER_ERROR;strcpy(core.view.sdr.message,"R820T2 identification / 0x106");update(12000);assert(contains(lv_screen_active(),"R820T2 identification"));
+ core.view.sdr.state=QM_RECEIVER_LISTENING;core.view.sdr.sample_rate=1024000;core.view.sdr.frequency_hz=100100000;memset(core.view.sdr.spectrum,75,sizeof(core.view.sdr.spectrum));update(12000);
+ core.view.sdr.mode=1;core.view.sdr.aircraft_count=3;core.view.sdr.aircraft[0].icao=1;core.view.sdr.aircraft[1].icao=2;core.view.sdr.aircraft[2].icao=3;update(12000);qm_ui_key(QM_KEY_DOWN);update(12000);assert(contains(lv_screen_active(),"000003"));
+ qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_key(QM_KEY_BACK);assert(qm_ui_is_home());
  qm_ui_open_page(QM_PAGE_HOME);qm_ui_request_stop();update(12000);assert(qm_ui_confirming());
  qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_request_stop();qm_ui_key(QM_KEY_OK);assert(!core.view.running&&stops==1);
  qm_ui_deinit();puts("PASS: eight native home destinations, live recording/alerts across navigation, label bounds, key redaction/save failure/cancel/removal/limits, explicit stop");

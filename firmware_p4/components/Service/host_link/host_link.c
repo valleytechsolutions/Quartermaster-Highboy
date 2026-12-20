@@ -84,6 +84,7 @@
 #include "host_link_motion.h"
 #include "host_link_quartermaster.h"
 #include "quartermaster_service.h"
+#include "quartermaster_radio.h"
 #include "quartermaster_upload.h"
 #include "host_link_audio_spectrum.h"
 #include "host_link_diag.h"
@@ -424,6 +425,7 @@ static void teardown_session(void) {
   host_rf_audio_stop();
   host_recorder_stop();
   host_motion_stop();
+  quartermaster_radio_cancel(QUARTERMASTER_OWNER_COMPANION);
   quartermaster_service_disconnect();
   quartermaster_upload_cancel(QUARTERMASTER_OWNER_COMPANION);
   host_audio_spectrum_stop();

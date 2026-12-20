@@ -14,6 +14,7 @@
 // along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 #include "quartermaster_service.h"
+#include "quartermaster_radio.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -56,6 +57,7 @@
 #define QM_STOCK_NMEA             1U
 #define QM_STOCK_WIFI             2U
 #define QM_STOCK_BLE              3U
+#define QM_STOCK_RADIO            4U
 #define QM_STOCK_NAME_AD          9U
 #define QM_STOCK_SHORT_NAME_AD    8U
 
@@ -67,6 +69,7 @@ typedef struct {
     uint8_t nmea[QM_STOCK_NMEA_BYTES];
     wardrive_capture_ap_t ap;
     qm_observation_t ble;
+    qm_radio_event_t radio;
   } data;
 } quartermaster_event_t;
 static const char *TAG = "QUARTERMASTER";
@@ -111,6 +114,21 @@ static void enqueue(const quartermaster_event_t *event) {
   if (s_queue != NULL && xQueueSend(s_queue, event, 0) != pdTRUE)
     atomic_fetch_add(&s_dropped, 1);
   portEXIT_CRITICAL(&s_lock);
+}
+bool quartermaster_service_radio_event(const qm_radio_event_t *radio) {
+  if (radio == NULL)
+    return false;
+  quartermaster_event_t event = {
+      .kind = QM_STOCK_RADIO, .received_ms = radio->received_ms, .data.radio = *radio};
+  bool accepted = true;
+  portENTER_CRITICAL(&s_lock);
+  if (s_queue != NULL && !atomic_load(&s_stop) && !atomic_load(&s_pause)) {
+    accepted = xQueueSend(s_queue, &event, 0) == pdTRUE;
+    if (!accepted)
+      atomic_fetch_add(&s_dropped, 1);
+  }
+  portEXIT_CRITICAL(&s_lock);
+  return accepted;
 }
 static void on_nmea(const uint8_t *bytes, size_t length, uint32_t received_ms) {
   if (bytes == NULL || length > QM_STOCK_NMEA_BYTES)
@@ -168,7 +186,17 @@ static void observe(qm_core_t *core, const quartermaster_event_t *event, uint32_
   }
   if ((int32_t)(event->received_ms - minimum_ms) < 0)
     return;
-  if (event->kind == QM_STOCK_BLE) {
+  if (event->kind == QM_STOCK_RADIO) {
+    if (!core->view.running || core->view.paused)
+      return;
+    qm_core_radio_alert(core, &event->data.radio);
+    wardrive_fix_t fix;
+    bool located = qm_core_position(core, event->received_ms, &fix);
+    if (!qm_storage_radio(core->context, &event->data.radio, located ? &fix : NULL)) {
+      core->view.storage_ok = false;
+      core->view.storage_errors++;
+    }
+  } else if (event->kind == QM_STOCK_BLE) {
     qm_core_observe(core, &event->data.ble);
   } else if (event->kind == QM_STOCK_WIFI) {
     const wardrive_capture_ap_t *ap = &event->data.ap;
@@ -255,6 +283,7 @@ void quartermaster_service_snapshot(qm_snapshot_t *out) {
   *out = s_snapshot;
   out->gps_baud = s_baud;
   portEXIT_CRITICAL(&s_lock);
+  quartermaster_radio_snapshot(out);
   out->quiet_until_ms = atomic_load(&s_quiet_until);
   out->quiet = out->quiet_until_ms != 0 && (int32_t)(out->quiet_until_ms - millis()) > 0;
   if (!atomic_load(&s_active)) {

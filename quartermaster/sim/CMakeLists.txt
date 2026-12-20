@@ -173,3 +173,17 @@ add_test(NAME upload_worker COMMAND qm_upload_worker_tests)
 if(MINGW)
   target_link_options(qm_upload_worker_tests PRIVATE -static-libgcc -static-libstdc++)
 endif()
+
+foreach(target qm_stock_service_tests qm_stock_ui_tests qm_stock_host_tests)
+  target_sources(${target} PRIVATE "${QM_ROOT}/tests/stock_radio_mocks.c")
+endforeach()
+
+add_executable(qm_stock_radio_tests "${QM_ROOT}/tests/test_stock_radio.c")
+target_include_directories(qm_stock_radio_tests BEFORE PRIVATE "${QM_ROOT}/tests/radio_fixtures" "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include" "${QM_ROOT}/../firmware_p4/components/Service/sdr_spectrum/include")
+target_link_libraries(qm_stock_radio_tests PRIVATE qm_core)
+target_compile_options(qm_stock_radio_tests PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME stock_radio COMMAND qm_stock_radio_tests)
+if(MINGW)
+  target_link_options(qm_stock_radio_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()

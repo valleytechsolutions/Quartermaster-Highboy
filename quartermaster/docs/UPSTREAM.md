@@ -60,6 +60,8 @@ one service; external Companion client UI remains an integration item because
 that client's source is not present here.
 
 Do not mark physical-testing items complete based on host fixtures, screenshots
-or CI. LoRa/RTL-SDR integration into Quartermaster is still pending; stock radio
-apps remain separate. See [VALIDATION.md](VALIDATION.md) for evidence and the
+or CI. Quartermaster now owns receive-only LoRa and configured R820T2
+SDR sessions through shared reservations/services; radio records join the active
+drive writer. The native, shared Host Link and embedded Companion interfaces are
+implemented; actual radio throughput and coexistence remain unverified. See [VALIDATION.md](VALIDATION.md) for evidence and the
 arrival checklist. A fork, successful build or draft does not imply endorsement.

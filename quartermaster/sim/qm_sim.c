@@ -232,7 +232,8 @@ static void snapshot(const char *path) {
 }
 int main(int argc, char **argv) {
   bool demo = false, headless = false, exercise = false, radio_demo=false, radio_exercise=false, stock=false;
-  bool home_exercise = false, upload_exercise = false, page_requested = false;
+  bool home_exercise = false, upload_exercise = false, page_requested = false, radio_faulted = false, radio_restarted = false;
+  uint32_t radio_fault_observations = 0, radio_fault_alerts = 0;
   const char *view_name = NULL;
   uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0;
   for (int i = 1; i < argc; i++) {
@@ -254,10 +255,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--output") && i + 1 < argc) s_output = argv[++i];
     else { fprintf(stderr, "Unknown or incomplete option: %s\n", argv[i]); return 2; }
   }
-  if (stock && (page >= 5 || radio_demo || radio_exercise)) {
-    fprintf(stderr, "Stock preview has five wardriving pages; radio demos use the legacy profile.\n");
-    return 2;
-  }
+
   if (review_state && strcmp(review_state,"paused") && strcmp(review_state,"saving") &&
       strcmp(review_state,"storage-error") && strcmp(review_state,"radio-error") && strcmp(review_state,"long-alert") && strcmp(review_state,"capacity")) {
     fprintf(stderr,"Unknown review state\n"); return 2;
@@ -268,7 +266,7 @@ int main(int argc, char **argv) {
     bool found = false;
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
       if (!strcmp(view_name, names[i])) { requested_view = (qm_page_t)i; found = true; }
-    if (!found || !stock || requested_view == QM_PAGE_LORA || requested_view == QM_PAGE_SDR) {
+    if (!found || !stock) {
       fprintf(stderr, "Unknown or unavailable stock view\n"); return 2;
     }
   }
@@ -331,6 +329,8 @@ int main(int argc, char **argv) {
           case SDLK_F3: s_upload_fixture = 2; break;
           case SDLK_F4: s_upload_fixture = 3; break;
           case SDLK_F5: s_upload_fixture = 4; break;
+          case SDLK_F6: s_core.view.sdr.state=QM_RECEIVER_ERROR; snprintf(s_core.view.sdr.message,sizeof(s_core.view.sdr.message),"USB disconnected / simulated");break;
+          case SDLK_F7: s_core.view.lora.state=QM_RECEIVER_ERROR;snprintf(s_core.view.lora.message,sizeof(s_core.view.lora.message),"LoRa busy / simulated");break;
           case SDLK_g: if (!qm_ui_is_editing()) s_gps_lost = !s_gps_lost; break;
           default: break;
         }
@@ -432,16 +432,26 @@ int main(int argc, char **argv) {
       }
     }
     upload_tick(now);
+    if (radio_exercise && stock && started) {
+      if(now>14000&&!radio_faulted){radio_faulted=true;radio_fault_observations=s_core.view.observations;radio_fault_alerts=s_core.view.alert_count;s_core.view.sdr.state=QM_RECEIVER_ERROR;snprintf(s_core.view.sdr.message,sizeof(s_core.view.sdr.message),"USB disconnected / simulated");}
+      if(now>17000&&!radio_restarted){assert(s_core.view.observations>radio_fault_observations&&s_core.view.alert_count>radio_fault_alerts);radio_restarted=true;action(QM_ACTION_SDR);}
+
+      if (now > 16000) qm_ui_open_page(QM_PAGE_RECON);
+      else if (now > 12500) qm_ui_open_page(QM_PAGE_SDR);
+      else if (now > 10500) qm_ui_open_page(QM_PAGE_HOME);
+      else if (now > 8500) qm_ui_open_page(QM_PAGE_LORA);
+      else qm_ui_open_page(QM_PAGE_RADIO);
+    }
     if (radio_exercise && now>10000 && s_core.view.sdr.mode==0) {
-      while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);
+      if (stock) qm_ui_open_page(QM_PAGE_SDR); else while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.sdr.state==QM_RECEIVER_OFF);
       qm_ui_key(QM_KEY_UP); assert(s_core.view.sdr.mode==1);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.sdr.state==QM_RECEIVER_LISTENING);
-      qm_ui_key(QM_KEY_LEFT); assert(qm_ui_page()==5);
+      if (stock) qm_ui_open_page(QM_PAGE_LORA); else qm_ui_key(QM_KEY_LEFT); assert(qm_ui_page()==5);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
       qm_ui_key(QM_KEY_UP); qm_ui_key(QM_KEY_OK);
       assert(s_core.view.lora.state==QM_RECEIVER_LISTENING);
-      while (qm_ui_page()!=page) qm_ui_key(QM_KEY_RIGHT);
+      if (stock) qm_ui_open_page(QM_PAGE_RADIO); else while (qm_ui_page()!=page) qm_ui_key(QM_KEY_RIGHT);
     }
     if (now-last_radio>=100) { radio_replay(now); last_radio=now; }
     if (now - last_replay >= 1000) { replay(now, step++); last_replay = now; }
@@ -478,10 +488,15 @@ int main(int argc, char **argv) {
   }
   if (shot && !shot_done) snapshot(shot);
   if (radio_exercise) {
+    if(stock) assert(radio_faulted&&radio_restarted);
     assert(s_core.view.sdr.messages>0 && s_core.view.sdr.aircraft_count==2 && s_core.view.lora.packets>=2);
-    while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT); qm_ui_key(QM_KEY_OK);
+    if (stock) qm_ui_open_page(QM_PAGE_SDR);
+    else while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);
+    qm_ui_key(QM_KEY_OK);
     assert(s_core.view.sdr.state==QM_RECEIVER_OFF);
-    qm_ui_key(QM_KEY_LEFT); qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
+    if (stock) qm_ui_open_page(QM_PAGE_LORA); else qm_ui_key(QM_KEY_LEFT);
+    qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
+    puts("PASS: stock receiver navigation, LoRa and ADS-B logging, spectrum replay, USB loss/retry with continuing observations and alerts");
   }
   if (s_upload.busy) upload_finish(QM_UPLOAD_CANCELLED, QM_UPLOAD_OK);
   if (s_core.view.running) action(QM_ACTION_STOP);

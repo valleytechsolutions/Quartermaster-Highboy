@@ -23,27 +23,32 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "quartermaster_service.h"
+#include "quartermaster_radio.h"
 #include "quartermaster_preferences.h"
 #include "quartermaster_upload.h"
 #include "spi_protocol.h"
 
-#define QM_HOST_VERSION       1U
-#define QM_HOST_PAYLOAD_BYTES 1U
-#define QM_HOST_REPLY_BYTES   1024U
-#define QM_HOST_START         0U
-#define QM_HOST_STOP          1U
-#define QM_HOST_PAUSE         2U
-#define QM_HOST_QUIET         3U
-#define QM_HOST_BAUD          4U
-#define QM_HOST_KEY_SET       5U
-#define QM_HOST_KEY_HEADER    2U
-#define QM_HOST_KEYS_PAGE     17U
-#define QM_HOST_SUMMARY       0U
-#define QM_HOST_ALERT_FIRST   1U
-#define QM_HOST_RECENT_FIRST  (QM_HOST_ALERT_FIRST + QM_ALERT_CAPACITY)
-#define QM_HOST_UPLOAD_PAGE   18U
-#define QM_HOST_PAGE_COUNT    (QM_HOST_UPLOAD_PAGE + 1U)
-#define QM_HOST_US_PER_MS     1000U
+#define QM_HOST_VERSION        1U
+#define QM_HOST_PAYLOAD_BYTES  1U
+#define QM_HOST_REPLY_BYTES    1024U
+#define QM_HOST_START          0U
+#define QM_HOST_STOP           1U
+#define QM_HOST_PAUSE          2U
+#define QM_HOST_QUIET          3U
+#define QM_HOST_BAUD           4U
+#define QM_HOST_KEY_SET        5U
+#define QM_HOST_KEY_HEADER     2U
+#define QM_HOST_KEYS_PAGE      17U
+#define QM_HOST_SUMMARY        0U
+#define QM_HOST_ALERT_FIRST    1U
+#define QM_HOST_RECENT_FIRST   (QM_HOST_ALERT_FIRST + QM_ALERT_CAPACITY)
+#define QM_HOST_UPLOAD_PAGE    18U
+#define QM_HOST_LORA_PAGE      19U
+#define QM_HOST_SDR_PAGE       20U
+#define QM_HOST_PACKET_FIRST   21U
+#define QM_HOST_AIRCRAFT_FIRST (QM_HOST_PACKET_FIRST + QM_LORA_HISTORY)
+#define QM_HOST_PAGE_COUNT     (QM_HOST_AIRCRAFT_FIRST + QM_AIRCRAFT_COUNT)
+#define QM_HOST_US_PER_MS      1000U
 static const char *TAG = "HOST_QUARTERMASTER";
 
 static uint32_t read_u32(const uint8_t *p) {
@@ -85,6 +90,89 @@ static bool upload_json(cJSON *json) {
       return false;
     }
   }
+  return ok;
+}
+static bool radio_json(cJSON *json, const qm_snapshot_t *view, unsigned page) {
+  bool ok = cJSON_AddNumberToObject(json, "version", 1) != NULL;
+#define RADIO_NUM(name, value)  ok = (cJSON_AddNumberToObject(json, name, value) != NULL) && ok
+#define RADIO_TEXT(name, value) ok = (cJSON_AddStringToObject(json, name, value) != NULL) && ok
+  if (page == QM_HOST_LORA_PAGE) {
+    const qm_lora_view_t *radio = &view->lora;
+    const qm_lora_profile_t *profile = qm_lora_profile(radio->profile);
+    RADIO_NUM("state", radio->state);
+    RADIO_NUM("owner", quartermaster_radio_owner(false));
+    RADIO_NUM("profile", radio->profile);
+    RADIO_TEXT("preset", profile->name);
+    RADIO_NUM("frequency_hz", profile->frequency_hz);
+    RADIO_NUM("bandwidth_khz", profile->bandwidth_khz);
+    RADIO_NUM("sf", profile->spreading_factor);
+    RADIO_NUM("packets", radio->packets);
+    RADIO_NUM("errors", radio->errors);
+    RADIO_NUM("malformed", radio->malformed);
+    RADIO_NUM("dropped", radio->dropped);
+    RADIO_NUM("count", radio->recent_count);
+    RADIO_TEXT("message", radio->message);
+  } else if (page == QM_HOST_SDR_PAGE) {
+    const qm_sdr_view_t *radio = &view->sdr;
+    RADIO_NUM("state", radio->state);
+    RADIO_NUM("owner", quartermaster_radio_owner(true));
+    RADIO_NUM("mode", radio->mode);
+    RADIO_NUM("frequency_hz", radio->frequency_hz);
+    RADIO_NUM("sample_rate", radio->sample_rate);
+    RADIO_NUM("blocks", radio->blocks);
+    RADIO_NUM("dropped", radio->dropped);
+    RADIO_NUM("crc_errors", radio->crc_errors);
+    RADIO_NUM("messages", radio->messages);
+    RADIO_NUM("count", radio->aircraft_count);
+    RADIO_NUM("peak_dbfs", radio->peak_dbfs);
+    RADIO_NUM("peak_offset_hz", radio->peak_offset_hz);
+    RADIO_TEXT("message", radio->message);
+    cJSON *bins = cJSON_AddArrayToObject(json, "spectrum");
+    if (bins == NULL)
+      return false;
+    for (unsigned i = 0; i < QM_SDR_BINS; i++) {
+      cJSON *bin = cJSON_CreateNumber(radio->spectrum[i]);
+      if (bin == NULL || !cJSON_AddItemToArray(bins, bin)) {
+        cJSON_Delete(bin);
+        return false;
+      }
+    }
+  } else if (page < QM_HOST_AIRCRAFT_FIRST) {
+    unsigned index = page - QM_HOST_PACKET_FIRST;
+    RADIO_NUM("present", index < view->lora.recent_count);
+    if (index < view->lora.recent_count) {
+      const qm_lora_packet_t *packet = &view->lora.recent[index];
+      RADIO_NUM("received_ms", packet->received_ms);
+      RADIO_NUM("frequency_hz", packet->frequency_hz);
+      RADIO_NUM("source", packet->source);
+      RADIO_NUM("destination", packet->destination);
+      RADIO_NUM("packet_id", packet->packet_id);
+      RADIO_NUM("length", packet->length);
+      RADIO_NUM("rssi", packet->rssi);
+      RADIO_NUM("snr", packet->snr);
+      RADIO_NUM("protocol", packet->protocol);
+      RADIO_NUM("header_valid", packet->header_valid);
+      RADIO_NUM("type", packet->type);
+      char bytes[QM_LORA_BYTES * 2U + 1U];
+      for (unsigned i = 0; i < packet->length; i++)
+        snprintf(bytes + i * 2U, 3U, "%02x", packet->bytes[i]);
+      bytes[packet->length * 2U] = 0;
+      RADIO_TEXT("bytes", bytes);
+    }
+  } else {
+    unsigned index = page - QM_HOST_AIRCRAFT_FIRST;
+    RADIO_NUM("present", index < view->sdr.aircraft_count);
+    if (index < view->sdr.aircraft_count) {
+      const qm_aircraft_t *aircraft = &view->sdr.aircraft[index];
+      RADIO_NUM("icao", aircraft->icao);
+      RADIO_TEXT("callsign", aircraft->callsign);
+      RADIO_NUM("messages", aircraft->messages);
+      RADIO_NUM("has_altitude", aircraft->has_altitude);
+      RADIO_NUM("altitude_ft", aircraft->altitude_ft);
+    }
+  }
+#undef RADIO_NUM
+#undef RADIO_TEXT
   return ok;
 }
 static bool observation_json(cJSON *json, const qm_observation_t *observation) {
@@ -167,6 +255,10 @@ uint8_t host_quartermaster_handle(uint16_t command,
   if (payload == NULL || length < QM_HOST_PAYLOAD_BYTES || out == NULL ||
       capacity < QM_HOST_REPLY_BYTES)
     return SPI_STATUS_INVALID_ARG;
+  bool radio_control =
+      command == SPI_ID_HOST_QUARTERMASTER_CONTROL && (payload[0] == 9 || payload[0] == 10);
+  if (radio_control && length != (payload[0] == 9 ? 2 : 1))
+    return SPI_STATUS_INVALID_ARG;
   bool key_write = command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] == QM_HOST_KEY_SET;
   bool upload_control =
       command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] >= 6 && payload[0] <= 8;
@@ -178,12 +270,21 @@ uint8_t host_quartermaster_handle(uint16_t command,
                               (const char *)payload + QM_HOST_KEY_HEADER,
                               length - QM_HOST_KEY_HEADER))
       return SPI_STATUS_INVALID_ARG;
-  } else if (!upload_control && length != QM_HOST_PAYLOAD_BYTES)
+  } else if (!upload_control && !radio_control && length != QM_HOST_PAYLOAD_BYTES)
     return SPI_STATUS_INVALID_ARG;
   uint8_t page = QM_HOST_SUMMARY;
   if (command == SPI_ID_HOST_QUARTERMASTER_CONTROL) {
     esp_err_t error = ESP_ERR_INVALID_ARG;
-    if (upload_control) {
+    if (radio_control) {
+      if (payload[0] == 10) {
+        quartermaster_radio_cancel(QUARTERMASTER_OWNER_COMPANION);
+        error = ESP_OK;
+      } else
+        error = quartermaster_radio_control(QUARTERMASTER_OWNER_COMPANION,
+                                            (quartermaster_radio_control_t)payload[1]);
+      page = payload[0] == 9 && payload[1] >= QUARTERMASTER_SDR_START ? QM_HOST_SDR_PAGE
+                                                                      : QM_HOST_LORA_PAGE;
+    } else if (upload_control) {
       page = QM_HOST_UPLOAD_PAGE;
       error = payload[0] == 6
                   ? quartermaster_upload_list(QUARTERMASTER_OWNER_COMPANION, read_u32(payload + 1))
@@ -211,6 +312,7 @@ uint8_t host_quartermaster_handle(uint16_t command,
       return SPI_STATUS_INVALID_ARG;
   } else
     return SPI_STATUS_UNSUPPORTED;
+  quartermaster_radio_keepalive();
   quartermaster_service_keepalive();
   quartermaster_upload_keepalive();
   qm_snapshot_t *view = heap_caps_malloc(sizeof(*view), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -223,7 +325,9 @@ uint8_t host_quartermaster_handle(uint16_t command,
   }
   quartermaster_service_snapshot(view);
   bool ok = true;
-  if (page == QM_HOST_UPLOAD_PAGE) {
+  if (page >= QM_HOST_LORA_PAGE) {
+    ok = radio_json(json, view, page);
+  } else if (page == QM_HOST_UPLOAD_PAGE) {
     ok = upload_json(json);
   } else if (page == QM_HOST_KEYS_PAGE) {
     qm_credentials_status_t status;

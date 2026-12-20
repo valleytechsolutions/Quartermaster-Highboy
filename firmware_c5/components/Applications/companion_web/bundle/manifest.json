@@ -1,6 +1,6 @@
 {
   "sources": {
-    "src/app.css": "5c21523ee8f795e5dc987f0c83a741f9cee44320baa421d4cac335bc4ab3de5c",
+    "src/app.css": "26cb6142b24b0c6a06e08795a9c0d4711b99ee6c3efcb12481980683df097af7",
     "src/app.mjs": "c95d3fc473a87d8b9aa96381f3e7053c1a66207e260edf27916e519eb37eac7b",
     "src/audio_spectrum.mjs": "e9cde5607fecd49aaece1a7d3b1aba13414b1c8e1c64b9356675c52f46a891fc",
     "src/badusb.mjs": "abddfca6062a96cf84c2682e2bad27cbdf44d054ae8c8a78564e6192419e49ba",
@@ -89,7 +89,7 @@
     "src/port_scanner_dialog.mjs": "cc5d15a62a74a91919f2799f80c4fab866b007954e5f94db9fc68cadfc86406a",
     "src/power_registers.mjs": "c04865bbe2f05d64577894a281d0335bf7a27652142cf9976ab226a0a27a352e",
     "src/protocol.mjs": "1fb3f39a07b18a60162bb07540d0c9b31cbbeb7c739ad9bcacf775c8e65aaa85",
-    "src/quartermaster.mjs": "900096b9b9e34dd8950417d1dee2cea41b4fed5f8525ccf1c9b512904229b641",
+    "src/quartermaster.mjs": "850f9f7b7db04c6867e16b1d222d43e658a88bd0bb825826eac33b84ed9fc671",
     "src/radios.mjs": "2aed39f9d9131fbd8f09a557da9c1ab77a896de0a419478ed676ab78a9234d28",
     "src/radio_survey.mjs": "a687bcec8baefd7aaae04b12e3d1997fac3cc78b9bcfdf460f37b8c87ea80bfa",
     "src/recorder.mjs": "909b41865c96476794a2691a940f6ddf06a329bc73cb876614755a19646ee3a1",
@@ -130,7 +130,7 @@
   },
   "outputs": {
     "companion.html.gz": "6eaf822f2f3ba512e38ae0844de555c0993c99d19db0de7afa8d1bc10b8393ac",
-    "companion.css.gz": "6c02acffbdd238f757bfea2d12fa4323ff8cced6b6896d4a7f393879d006d1fa",
-    "companion.js.gz": "4ea10e32858e83b11d0b2330e7d2433863ee50ebb9b9401710b30072516f4ba0"
+    "companion.css.gz": "e555d17285c75f9eca61e465bf9764ed0ece0a6c25840e3ec8e999da6593657d",
+    "companion.js.gz": "5aade363ef5d878b6a6ab9f63b1a7bab2f6ed46d411f050e52b4660335df5479"
   }
 }

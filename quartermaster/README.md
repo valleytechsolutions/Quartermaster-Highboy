@@ -71,7 +71,11 @@ unlocated recording. `tools/check_exports.py` independently parses saved files.
 `--demo --stock --view home --snapshot image.bmp --run-ms 8000` captures Home.
 `--view` also accepts wardrive, devices, recon, hardware, settings, logs, radio,
 stats, node, keys, key-editor and upload. `--demo` starts a drive after boot; without it, use the menu.
-Legacy `--radio-demo` / `--radio-exercise` cannot be combined with `--stock`.
+`--stock --radio-demo` replays LoRa and spectrum; `--stock --radio-exercise`
+exercises reception, ADS-B, navigation and USB loss/retry while capture/alerts
+continue. `--view lora` and `--view sdr` open receiver pages. F6 simulates USB
+disconnection and F7 a LoRa failure; OK retries. These are synthetic inputs, not
+USB or RF access on the computer.
 
 | Home | Settings |
 | --- | --- |

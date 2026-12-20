@@ -26,6 +26,23 @@ export function parseQuartermaster(bytes,page=0){
  if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>1024)throw Error('Invalid Quartermaster reply.');
  let value;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw Error('Invalid Quartermaster JSON.');}
  if(!value||Array.isArray(value)||typeof value!=='object')throw Error('Invalid Quartermaster snapshot.');
+ if(page>=19){
+  const uint=(key,max=0xffffffff)=>{if(!Number.isSafeInteger(value[key])||value[key]<0||value[key]>max)throw Error('Invalid receiver counter.');};
+  const str=(key,max)=>{if(typeof value[key]!=='string'||value[key].length>max)throw Error('Invalid receiver text.');};
+  if(value.version!==1||page>40)throw Error('Invalid receiver version.');
+  if(page===19||page===20){
+   uint('state',3);uint('owner',2);uint('count',page===19?4:16);str('message',63);uint('frequency_hz',1700000000);uint('dropped');
+   if(page===19){uint('profile',4);str('preset',32);for(const key of ['bandwidth_khz','sf','packets','errors','malformed'])uint(key);}
+   else{uint('mode',1);for(const key of ['sample_rate','blocks','crc_errors','messages'])uint(key);
+    if(!Number.isFinite(value.peak_dbfs)||!Number.isInteger(value.peak_offset_hz)||!Array.isArray(value.spectrum)||value.spectrum.length!==64||value.spectrum.some(bin=>!Number.isInteger(bin)||bin<0||bin>100))throw Error('Invalid spectrum.');}
+  }else{
+   uint('present',1);
+   if(value.present&&page<25){for(const key of ['received_ms','frequency_hz','source','destination','packet_id','type'])uint(key);uint('length',255);uint('protocol',2);uint('header_valid',1);str('bytes',510);
+    if(!/^[0-9a-f]*$/i.test(value.bytes)||value.bytes.length!==value.length*2||!Number.isInteger(value.rssi)||value.rssi< -200||value.rssi>0||!Number.isInteger(value.snr)||Math.abs(value.snr)>128)throw Error('Invalid LoRa packet.');
+   }else if(value.present){uint('icao',0xffffff);uint('messages');uint('has_altitude',1);str('callsign',8);if(!Number.isInteger(value.altitude_ft)||Math.abs(value.altitude_ft)>100000)throw Error('Invalid aircraft altitude.');}
+  }
+  return value;
+ }
  if(page===18){
   if(value.version!==1||![0,1].includes(value.busy)||![0,1].includes(value.listing)||![0,1].includes(value.more)||![0,1].includes(value.owner)||
      !Array.isArray(value.logs)||value.logs.length>4||!Number.isInteger(value.site)||value.site<0||value.site>2||
@@ -64,7 +81,12 @@ export function parseQuartermaster(bytes,page=0){
 }
 export function createQuartermasterClient(link){
  return {
-  async status(page=0){if(!Number.isInteger(page)||page<0||page>18)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
+  async status(page=0){if(!Number.isInteger(page)||page<0||page>40)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
+  async radio(action){
+   if(!Number.isInteger(action)||action<0||action>6)throw Error('Invalid receiver action.');
+   return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([9,action])),action<3?19:20);
+  },
+  async stopRadios(){return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([10])),19);},
   async upload(action,id=0,site=0){
    if(!['list','start','cancel'].includes(action)||!Number.isInteger(id)||id<0||id>0xffffffff||!Number.isInteger(site)||site<0||site>2)throw Error('Invalid upload action.');
    const payload=new Uint8Array(action==='list'?5:action==='start'?6:1);payload[0]=action==='list'?6:action==='start'?7:8;
@@ -88,7 +110,10 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  <section data-pane="Wardrive" hidden><h3>Wardrive</h3><dl class="details"><div><dt>Wi-Fi / BLE</dt><dd data-counts>—</dd></div><div><dt>Saved / unlocated</dt><dd data-rows>—</dd></div></dl><div class="toolbar"><button data-action="start">Start drive</button><button data-action="stop">Save & stop</button><button data-action="pause">Pause</button></div></section>
  <section data-pane="Recon" hidden><h3>Recon · Drive Alerts</h3><h4>Recent devices</h4><div data-recent></div><h4 data-alert-title>No alerts</h4><p data-alert-name></p><p data-alert-reason></p><p data-alert-detail class="muted"></p><div class="toolbar"><button data-prev>Previous alert</button><button data-next>Next alert</button></div><p class="notice">Received names and identities are evidence, not authenticated identification.</p></section>
  <section data-pane="Logs" hidden><h3>Saved drives</h3><p>Only completed logs with located observations are shown. The current drive keeps recording.</p><div data-logs></div><div class="toolbar"><button data-logs-first>Refresh / first</button><button data-logs-next>Next logs</button></div><label>Upload destination<select data-upload-site><option value="0">WiGLE</option><option value="1">WDGWars</option><option value="2">Wardrift</option></select></label><p data-upload-selection>Select a saved log.</p><div class="toolbar"><button data-upload-start disabled>Upload selected log</button><button data-upload-cancel disabled>Cancel upload</button></div><progress data-upload-progress max="100" value="0" aria-label="Upload progress"></progress><p data-upload-status role="status"></p><p data-upload-error role="alert"></p><p class="notice">Connect Highboy to Wi-Fi before opening Quartermaster. Acceptance confirms receipt; processing and map updates can happen later. Original logs remain on the SD card.</p></section>
- <section data-pane="Radio" hidden><h3>Radio</h3><p>Quartermaster LoRa/RTL-SDR integration is not available yet. Save the drive before using the separate stock radio apps.</p></section>
+ <section data-pane="Radio" hidden><h3>Receivers</h3><p>Wardriving and alerts continue while these receivers run. Start a drive to save received packets and aircraft reports with local GPS fixes.</p>
+ <article class="qm-radio-card"><h4>LoRa · SX1262</h4><p data-lora-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="0">Listen</button><button data-radio="1">Stop LoRa</button><button data-radio="2">Next preset</button></div><div data-lora-packets></div></article>
+ <article class="qm-radio-card"><h4>RTL-SDR · R820T2</h4><p data-sdr-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="3">Listen</button><button data-radio="4">Stop SDR</button><button data-radio="5">Switch spectrum / ADS-B</button><button data-radio="6">Next frequency</button></div><div data-spectrum class="qm-spectrum" role="img" aria-label="Relative RF spectrum"></div><div data-aircraft></div></article>
+ <p data-radio-error role="alert"></p><p class="notice">Receive only. LoRa listens to one preset at a time; headers do not authenticate senders. Spectrum levels are relative dBFS. ADS-B shows CRC-valid DF17 identity and altitude; aircraft positions are not decoded. Connect the dongle to the bottom USB-C port; bias-T stays off. USB Companion and USB SDR need the same port: use native controls or BLE Companion for SDR.</p></section>
  <section data-pane="Hardware" hidden><h3>Hardware</h3><dl class="details"><div><dt>GPS</dt><dd data-gps>—</dd></div><div><dt>GPS quality</dt><dd data-gps-quality>—</dd></div><div><dt>Receivers</dt><dd data-radios>—</dd></div></dl><p>Wi-Fi WebUI can hold the Wi-Fi radio; BLE Companion can hold Bluetooth. USB Companion allows both receivers.</p></section>
  <section data-pane="Settings" hidden><h3>Settings</h3><dl class="details"><div><dt>Quiet</dt><dd data-quiet>Off</dd></div><div><dt>GPS baud</dt><dd data-baud>—</dd></div></dl><div class="toolbar"><button data-action="quiet">Quiet</button><button data-action="baud">Next GPS baud</button></div><h4>Keys</h4><p data-key-status>Reading key status…</p><label>Service credential<select data-key-field>${quartermasterKeyLabels.map((name,index)=>'<option value="'+index+'">'+name+'</option>').join('')}</select></label><label>New value<input type="password" data-key-value maxlength="256" autocomplete="off" spellcheck="false" placeholder="Saved values are never returned"></label><div class="toolbar"><button data-key-save>Save key</button><button data-key-remove>Remove key</button></div><p data-key-result role="status"></p><p class="notice">Prefer entering keys on the device or over USB. Host Link authenticates commands but does not encrypt Web/BLE payloads. Keys are stored on the device and are not tested online. Upload a completed drive from Logs.</p></section>
  <section data-pane="Stats" hidden><h3>Current / last drive</h3><dl class="details"><div><dt>Suppressed alerts</dt><dd data-suppressed>0</dd></div><div><dt>Dropped / storage errors</dt><dd data-errors>—</dd></div></dl><p>Historical totals are not available in this port.</p></section>
@@ -96,11 +121,13 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  <div class="toolbar"><button data-home-back hidden>Home · keep recording</button><button data-close>Close Quartermaster</button></div>`;
  const $=selector=>dialog.querySelector(selector);
  let keyBusy=false,removeArmed=false;
+ let radioViews=[null,null],radioCancelSent=false,radioSection=false;
  let uploadView=null,selectedLog=null,uploadArmed=false,uploadCancelSent=false,logsSignature='',logsRequested=false;
  let closed=false,closing=false,busy=false,active=false,owner=0,selectedId=0,alerts=[],recent=[],resolveDone;
  const done=new Promise(resolve=>resolveDone=resolve);
  const message=(text,error=false)=>{$('[data-status]').textContent=text;$('[data-status]').classList.toggle('error',error);};
  const section=name=>{
+  radioSection=name==='Radio';
   for(const item of quartermasterSections)$('[data-pane="'+item+'"]').hidden=item!==name;
   $('[data-home]').hidden=!!name;$('[data-home-back]').hidden=!name;
   if(name==='Logs')logsRequested=true;
@@ -155,6 +182,39 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
   uploadArmed=false;$('[data-upload-start]').textContent='Upload selected log';return uploadRequest('start',selectedLog.id,Number($('[data-upload-site]').value||0));
  };
  $('[data-upload-cancel]').onclick=()=>uploadRequest('cancel');
+ const radioOwned=()=>radioViews.some(view=>view?.owner===1);
+ const renderRadio=(view,index)=>{
+  radioViews[index]=view;
+  const states=['Off','Starting / stopping','Receiving','Needs attention'];
+  const own=view.owner===0?' · controlled on Highboy':view.owner===1?' · Companion':'';
+  const label=index?'[data-sdr-status]':'[data-lora-status]';
+  $(label).textContent=states[view.state]+own+' · '+(view.frequency_hz/1e6).toFixed(3)+' MHz · '+(index?(view.mode?'ADS-B':'Spectrum')+' · '+view.messages+' messages · '+view.dropped+' IQ losses':view.preset+' · '+view.packets+' packets · '+(view.errors+view.malformed)+' rejected · '+view.dropped+' log drops')+' · '+view.message;
+  for(const action of index?[3,4,5,6]:[0,1,2])$('[data-radio="'+action+'"]').disabled=(action===1||action===4)?view.owner!==1:view.owner!==2;
+  if(index){
+   const graph=$('[data-spectrum]');graph.replaceChildren();graph.hidden=!!view.mode||view.state!==2;
+   for(const height of view.spectrum){const bar=document.createElement('span');bar.style.height=Math.max(1,height)+'%';graph.append(bar);}
+   graph.setAttribute('aria-label','Spectrum peak '+view.peak_dbfs.toFixed(1)+' dBFS, offset '+Math.round(view.peak_offset_hz/1000)+' kHz');
+  }
+ };
+ for(let action=0;action<7;action++)$('[data-radio="'+action+'"]').onclick=async()=>{
+  if(busy||closed)return;busy=true;
+  try{renderRadio(await client.radio(action),action<3?0:1);$('[data-radio-error]').textContent='';}
+  catch{$('[data-radio-error]').textContent='Receiver control unavailable. Stop its current owner, or check the connection.';}
+  finally{busy=false;}
+ };
+ const pollRadios=async()=>{
+  for(let index=0;index<2;index++){
+   const view=await client.status(19+index);if(closed)return;renderRadio(view,index);
+   if(!radioSection)continue;
+   const list=$(index?'[data-aircraft]':'[data-lora-packets]');list.replaceChildren();
+   for(let i=0;i<view.count;i++){
+    const item=await client.status((index?25:21)+i);if(closed)return;if(!item.present)continue;
+    const row=document.createElement('p');
+    row.textContent=index?item.icao.toString(16).toUpperCase().padStart(6,'0')+' · '+(item.callsign||'No callsign')+' · '+(item.has_altitude?item.altitude_ft+' ft':'Altitude unknown')+' · '+item.messages+' messages':item.length+' bytes · '+item.rssi+' dBm · SNR '+item.snr+' dB · source '+item.source.toString(16).padStart(8,'0')+' · '+item.bytes;
+    list.append(row);
+   }
+  }
+ };
  const showAlert=()=>{
   $('[data-live-alert]').textContent=alerts[0]?'Latest alert: '+alerts[0].category:'';
   let index=alerts.findIndex(item=>item.id===selectedId);if(index<0)index=0;
@@ -193,7 +253,7 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  for(const action of Object.keys(quartermasterControls))$('[data-action="'+action+'"]').onclick=()=>request(action);
  const navigate=delta=>{if(!alerts.length)return;const index=Math.max(0,alerts.findIndex(item=>item.id===selectedId));selectedId=alerts[(index+delta+alerts.length)%alerts.length].id;showAlert();};
  $('[data-prev]').onclick=()=>navigate(-1);$('[data-next]').onclick=()=>navigate(1);
- const close=()=>{closing=true;if((!active||owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!busy){dialog.close();return;}message('Saving and releasing receivers before closing…');};
+ const close=()=>{closing=true;if((!active||owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!radioOwned()&&!busy){dialog.close();return;}message('Saving and releasing receivers before closing…');};
  $('[data-close]').onclick=close;dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
  const disconnected=()=>{$('[data-key-value]').value='';dialog.close();};link.addEventListener?.('disconnected',disconnected);
  dialog.addEventListener('close',()=>{$('[data-key-value]').value='';closed=true;link.removeEventListener?.('disconnected',disconnected);dialog.remove();resolveDone();},{once:true});
@@ -202,6 +262,7 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
   while(!closed){
    if(!busy){busy=true;
     try{
+     if(closing&&radioOwned()&&!radioCancelSent){await client.stopRadios();radioCancelSent=true;}
      if(closing&&uploadView?.busy&&uploadView.owner===1&&!uploadCancelSent){await client.upload('cancel');uploadCancelSent=true;}
      const state=closing&&active&&owner===1?await client.control('stop'):await client.status();if(closed)break;
      const next=[];for(let page=1;page<=state.alert_pages;page++){const alert=await client.status(page);if(alert.id)next.push(alert);}
@@ -209,8 +270,9 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
      try{const keys=await client.status(17);if(closed)break;keyStatus(keys);}
      catch{if(!closed){$('[data-key-status]').textContent='Key storage unavailable; drive status remains live.';$('[data-key-save]').disabled=$('[data-key-remove]').disabled=true;}}
      try{const upload=await client.status(18);if(!closed){renderUpload(upload);if(logsRequested&&!upload.busy&&!closing){logsRequested=false;renderUpload(await client.upload('list'));}}}catch{if(!closed)$('[data-upload-error]').textContent='Upload status unavailable; recording status remains live.';}
+     try{await pollRadios();}catch{if(!closed)$('[data-radio-error]').textContent='Receiver status unavailable; drive status remains live.';}
      if(closed)break;alerts=next;recent=devices;busy=false;render(state);showAlert();showRecent();
-     if(closing&&(!state.active||state.owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)){
+     if(closing&&(!state.active||state.owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!radioOwned()){
       if(state.owner===1&&state.storage_errors){closing=false;message('Save incomplete. Review the errors and session files before closing.',true);}
       else{dialog.close();break;}
      }

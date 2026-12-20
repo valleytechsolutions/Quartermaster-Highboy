@@ -31,6 +31,8 @@ static unsigned allocation,fail_allocation,steps,records,alerts,finished,ble_sta
 static bool task_failure,sd_busy,sd_held,ble_busy,capture_busy,capture_init_fail,flush_failure,queue_failure;
 static uint32_t clock_ms,callback_id;
 static int mode;
+static unsigned radio_records;
+static bool radio_failure;
 
 void *heap_caps_calloc(size_t count,size_t size,unsigned caps){assert(caps&MALLOC_CAP_SPIRAM);return ++allocation==fail_allocation?NULL:calloc(count,size);}
 void *heap_caps_malloc(size_t size,unsigned caps){assert(caps&MALLOC_CAP_SPIRAM);return ++allocation==fail_allocation?NULL:malloc(size);}
@@ -124,6 +126,11 @@ void vTaskDelay(uint32_t delay){
    nmea("GNGGA,120000.00,4000.0000,N,07400.0000,W,1,09,0.8,12.0,M,0.0,M,,");
    nmea("GNRMC,120000.00,A,4000.0000,N,07400.0000,W,8.0,0.0,181226,,,A");
   }else{qm_snapshot_t current;quartermaster_service_snapshot(&current);assert(current.has_fix&&current.gps_online);quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_STOP);}
+ }else if(mode==6){
+  if(steps==1){nmea("GNGGA,120000.00,4000.0000,N,07400.0000,W,1,09,0.8,12.0,M,0.0,M,,");nmea("GNRMC,120000.00,A,4000.0000,N,07400.0000,W,8.0,0.0,181226,,,A");}
+  if(steps==2){qm_radio_event_t event={.kind=1,.received_ms=clock_ms,.lora={.length=1,.bytes={42},.rssi=-60}};assert(quartermaster_service_radio_event(&event));sample();}
+  if(steps==3){quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_PAUSE);qm_radio_event_t event={.kind=1,.received_ms=clock_ms};assert(quartermaster_service_radio_event(&event));}
+  if(steps==4)quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_STOP);
  }
  else quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_STOP);
 }
@@ -131,7 +138,7 @@ static void reset(void){
  assert(!quartermaster_service_active()&&!sd_held);
  allocation=fail_allocation=steps=records=alerts=finished=ble_starts=ble_stops=sounds=stop_failures=0;
  task_failure=sd_busy=ble_busy=capture_busy=capture_init_fail=flush_failure=queue_failure=false;
- pending_worker=NULL;ble_callback=NULL;mode=0;clock_ms+=700000;
+ radio_records=0;radio_failure=false;pending_worker=NULL;ble_callback=NULL;mode=0;clock_ms+=700000;
 }
 static qm_snapshot_t run(quartermaster_owner_t owner){
  assert(quartermaster_service_start(owner)==ESP_OK);assert(pending_worker);pending_worker(NULL);
@@ -156,6 +163,9 @@ int main(void){
  reset();mode=2;run(QUARTERMASTER_OWNER_COMPANION);assert(finished==1&&ble_stops==1);
  reset();mode=4;run(QUARTERMASTER_OWNER_COMPANION);assert(finished==1&&ble_stops==1);
  reset();flush_failure=true;view=run(QUARTERMASTER_OWNER_NATIVE);assert(view.storage_errors>0&&!view.storage_ok);
+ reset();mode=6;view=run(QUARTERMASTER_OWNER_NATIVE);assert(radio_records==1&&records==2&&alerts==2);
+ reset();mode=6;radio_failure=true;view=run(QUARTERMASTER_OWNER_NATIVE);assert(radio_records==1&&view.storage_errors>0&&!view.storage_ok);
  puts("PASS: stock service capture, GPS hints, BLE byte order/stale sessions, pause, quiet, ownership, allocation/storage failures, disconnect/lease cleanup");
  return 0;
 }
+bool qm_storage_radio(qm_storage_t *storage, const qm_radio_event_t *event, const wardrive_fix_t *fix) {(void)storage;assert(event->kind==1&&fix&&fix->valid&&fix->latitude==40.0&&event->lora.bytes[0]==42);radio_records++;return !radio_failure;}

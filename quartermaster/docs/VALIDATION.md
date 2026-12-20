@@ -25,11 +25,11 @@ successful compilation do not establish physical receiver, GPS or SD behavior.
 | Check | Observed result |
 | --- | --- |
 | Stock P4 / C5 | Both ESP-IDF v6.1 applications compiled and linked in the normal firmware projects, including application, bootloader, partition table and assets |
-| Native test suites | Twelve passed: upload reply/logbook, production C5 HTTP worker, production P4 upload worker, recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler, home navigation/credential UI, NVS credential adapter |
+| Native test suites | Thirteen passed (including the production receiver worker): upload reply/logbook, production C5 HTTP worker, production P4 upload worker, recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler, home navigation/credential UI, NVS credential adapter |
 | Service lifecycle | Copied capture/GPS hints; BLE byte order and stale callbacks; pause/resume; Quiet; foreign radio ownership; allocation, SD, capture and write failures; disconnect/lease expiry; delayed BLE shutdown before resource release |
 | Native UI | Portrait entry from either orientation and restoration; boot replay; eight-selection home navigation during recording; masked key edit/save/remove/cancel; theme changes; save/cancel; wait for cleanup; foreign owner; screen allocation failure; idempotent stop |
 | Host Link | Real cJSON handler serialization, summary/alert/device paging, control mapping, invalid requests, bounded output, busy ownership and allocation failures |
-| Companion adapter | Twelve Node tests passed: saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
+| Companion adapter | Fifteen Node tests passed (including receiver validation/routing/ownership): saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
 | Static compiler evidence | Six build-evidence unit tests passed, including Windows compile-database paths; runtime heap/stack measurements remain pending |
 | Simulator control exercise | All eight home selections while recording, alerts during navigation, key edit/remove/cancel, Start, Quiet, pause/resume, save confirmation/cancel, idle baud change and a second session passed |
 | Independent file validation | Home exercise: 50 located rows and ten alerts. Control exercise across two sessions: 30 located rows and six alerts. GPS-loss session: 20 unlocated observations, zero located rows and four alerts. No stock-profile radio records or credential values were exported |
@@ -73,10 +73,19 @@ Separate online key validation, historical statistics, standalone Recon and
 external-node management remain unimplemented. Presence of a home card is not
 a complete Cardputer feature-parity claim.
 
-Quartermaster-specific LoRa/RTL-SDR pages, shared-session logging and controls
-have not been connected to this native app. Existing stock radio apps are
-separate. The previous standalone radio experiment and tests remain for future
-integration; they do not prove the generic RTL2832U/R820T2 works on Highboy.
+Quartermaster's LoRa/RTL-SDR pages, receiver workers, shared-session logging,
+Host Link pages/actions and embedded Companion controls are implemented. Thirteen
+native suites and fifteen Quartermaster WebUI tests pass. The native SDR worker
+also passes fourteen fault-injected lifecycle cases, including configured IQ
+pull, tuner rejection, power settling, drops and cleanup retry. GUI tests cover
+receiver pages, status/error label bounds and aircraft paging. Service tests
+verify radio-event GPS association, pause and storage-write failure.
+
+The stock radio exercise passed with **70 geotagged Wi-Fi/BLE rows, 14 alerts
+and 148 radio records** in one session. Simulated USB failure/retry kept
+observations and alerts advancing. These fixtures do not prove generic
+RTL2832U/R820T2 compatibility, LoRa interoperability, USB power stability or
+sustained 2 MS/s throughput on Highboy. IQ/SD queue loss remains visible.
 
 External Companion client source was not present in the checkout. Its dedicated
 Quartermaster screen remains an implementation item. The embedded adapter uses
@@ -122,3 +131,15 @@ not a parity claim for an untested external client.
     Test cancellation, network loss, peer restart, bad keys, rate limiting,
     missing/large files, full-card receipt failure, repeated entry/exit and both
     native/Companion ownership. Never upload synthetic fixtures to live services.
+
+12. Test each LoRa preset with an authorized known receiver/source. Confirm
+    single-owner conflicts with mesh/RNode apps, CRC rejection, histories,
+    location association, pause, stopping and repeated entry/exit. Confirm no
+    transmissions originate from Quartermaster.
+13. Verify the actual dongle reports RTL2832U/R820T2, with the intended antenna.
+    Exercise stock USB guards, waiting/unplug prompts, unsupported tuner,
+    disconnect/replug, cancellation and retained cleanup. Compare a known
+    spectrum source and ADS-B broadcasts against an independent receiver.
+    Measure IQ losses and runtime heap/stack at 1.024 and 2 MS/s while Wi-Fi,
+    BLE, GPS, SD, alerts and an upload operate. USB Companion is excluded while
+    SDR owns the port; test native/BLE control and ownership/lease cleanup.

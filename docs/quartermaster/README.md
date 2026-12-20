@@ -42,7 +42,7 @@ treatment. The compact header and alert footer stay visible during navigation.
 | Wardrive | Start, pause/resume and save; Left/Right cycles drive, devices and GPS views |
 | Recon | Drive Alerts, received evidence and stable recent history; standalone Recon is not implemented |
 | Logs | Browse completed GPS-located sessions; choose WiGLE, WDGWars or Wardrift; upload with progress, errors and cancellation |
-| Radio | Explains that Quartermaster LoRa/RTL-SDR integration is pending and stock apps are separate |
+| Radio | LoRa preset reception and RTL2832U/R820T2 spectrum or ADS-B; independent start/stop, histories and drive logging |
 | Hardware | GPS fix, coordinates, quality and errors; the shared header shows receiver availability |
 | Settings | Keys, GPS baud, alert sound/Quiet and upload availability |
 | Stats | Live current/last-drive counters, drops and storage errors; no historical aggregation |
@@ -101,6 +101,64 @@ SD ownership spans the drive and save so USB mass-storage or remount cannot
 invalidate an active writer. Queue loss, storage errors and unavailable radios
 are exposed in the UI. A full cache is reported; unique counts are bounded.
 Quiet and pause do not stop navigation or GPS status updates.
+
+## Radio → LoRa / RTL-SDR
+
+The two receiver cards show Off, Starting/stopping, Receiving or Needs attention.
+Up/Down selects a card; OK opens it. Back returns to Radio, then Home. Capture,
+GPS and Drive Alerts keep running while navigating. Each receiver starts only on
+an explicit request and can run without a drive; **start a drive to save radio
+records**. Leaving Quartermaster cancels its native-owned receivers. A remote
+view cannot stop native receivers, and the native view cannot adopt remote ones.
+Ownership stays reserved while hardware cleanup retries.
+
+**LoRa:** OK listens/stops, Up cycles presets while stopped, Down browses the
+last four received packets. Presets are raw 915 MHz SF7; LoRaWAN US channel 0
+902.3 MHz SF7; LoRaWAN EU channel 0 868.1 MHz SF7; Meshtastic US LongFast
+906.875 MHz; and EU LongFast 869.525 MHz. Each listens to one frequency and PHY;
+this is not a complete band survey. The SX1262 reservation excludes Meshtastic,
+MeshCore, RNode and other stock owners. Quartermaster does not start a mesh stack
+or transmit. CRC/header failures are rejected. RSSI, SNR, length and recognizable
+headers are displayed; raw bytes remain available in `radios.jsonl`. Header
+recognition does not authenticate senders or decrypt encrypted payloads.
+
+**RTL-SDR:** use the bottom USB-C port with the intended **RTL2832U/R820T2**.
+OK starts/stops, Up changes Spectrum/ADS-B while stopped, and Down cycles spectrum
+frequencies while stopped (100.100, 144.390, 433.920, 868.100 and 915.000 MHz).
+During ADS-B reception, Down pages the bounded 16-aircraft history, two rows at
+a time. Spectrum samples at 1.024 MS/s and shows a 64-bin relative dBFS trace,
+peak offset and IQ loss count. It is not a calibrated dBm analyzer or raw-IQ
+recorder. ADS-B samples at 2 MS/s on 1090 MHz and accepts CRC-valid DF17 frames,
+with ICAO, callsign and Q-bit altitude when present. Aircraft positions and
+other Mode S frame formats are not implemented. CRC validity is not identity
+verification. A suitable antenna and reception conditions are still necessary.
+
+The native `sdr_spectrum` service owns USB, power, no-sleep and checked teardown.
+A copied receiver configuration adds an IQ consumer on the worker; the USB task
+only fills the bounded 256 KiB pull ring. Decoder and buffers use PSRAM; overflow
+resets partial decoding and increments visible losses. USB power starts through
+the stock guards and settles before enumeration. Battery/thermal/attachment
+checks and internal-memory admission remain enforced; bias-T stays off. The
+managed driver's R820T2 profile must be recognized; incompatible tuners and
+USB/initialization errors display the retained stage and code. The separate
+stock FC0013 `.hb` app remains a different execution path.
+
+USB Companion and USB SDR require the same host/device port and cannot operate
+simultaneously. Use the native interface, or BLE Companion (which may occupy
+BLE survey). A Wi-Fi WebUI transport may occupy Wi-Fi survey. Failed USB startup
+or a disconnect releases only the receiver's resources; the drive continues.
+Retry explicitly after resolving the displayed error. Real throughput, sample
+loss, radio coexistence, port power and disconnect timing require Highboy tests.
+
+LoRa packets and throttled decoded-aircraft reports enter the drive's bounded
+queue, then its single SD writer. Receiver-time GPS history supplies the local
+receiver location; a later fix never fills an older event. ADS-B event timestamps
+are software receive times after USB buffering, not RF hardware timestamps.
+`radios.jsonl` retains unlocated events with a null receiver position. The file
+uses the existing `.part`/checked-finish lifecycle and `summary.json` counts
+radio records. Spectrum IQ is not saved. Existing Wi-Fi/BLE Drive Alerts continue;
+recognized mesh headers can produce the existing mesh evidence alert under its
+normal policy. Radio reception alone does not invent a new threat classification.
 
 ## GPS and storage
 
@@ -240,7 +298,8 @@ interfaces. See the [protocol contract](../host_link/quartermaster-commands.md).
 
 Radio ownership applies to the control transport too: Wi-Fi WebUI can prevent
 the Wi-Fi survey from starting, and BLE Companion can leave BLE survey busy.
-USB is the intended full-survey control transport. Errors remain explicit.
+USB is the full Wi-Fi/BLE survey control transport when SDR is off; use native
+controls for simultaneous USB SDR and both C5 survey receivers. Errors remain explicit.
 Closing a Companion-owned drive waits for save; disconnect or a 30-second
 request-lease expiry requests cleanup. Closing a read-only view of a drive
 started on the device leaves that drive running.
@@ -272,17 +331,18 @@ The [simulator guide](../../quartermaster/README.md) builds the same portable
 recorder, classifier and renderer. `--stock` selects the stock home menu and destinations. `--home-exercise`
 checks recording and alerts across navigation plus key entry/removal.
 `--upload-exercise` covers all three simulated providers, error paths and
-cancellation while a second drive continues recording. Native launcher/resource behavior is separately exercised with
+cancellation while a second drive continues recording. `--stock --radio-exercise`
+checks LoRa/spectrum/ADS-B replay, navigation, USB loss/retry and continuing
+observations/alerts. F6 simulates SDR disconnection; F7 simulates a LoRa error.
+OK retries from the receiver page. Native launcher/resource behavior is separately exercised with
 the real lifecycle wrapper and service under hardware mocks; the simulator is
 not a complete TentacleOS emulator.
 
 ## Scope and acceptance
 
-LoRa and RTL-SDR remain available through their existing stock TentacleOS apps.
-Quartermaster-specific LoRa/RTL-SDR pages, shared-session logging and receiver
-controls are **not connected to the new native app**. The previous experimental
-radio sources/simulator remain under `quartermaster/`; they are not proof of
-stock-app radio integration or generic RTL2832U/R820T2 hardware compatibility.
+LoRa/RTL-SDR receiver controls, status, histories and shared-drive logging are
+connected to the native app and embedded Companion. Hardware compatibility and
+sustained simultaneous reception remain unverified until the device arrives.
 
 No `.hb` loader or ABI change is required. The current `.hb` API does not provide
 the GPS and writable session-storage interfaces this app needs. This native
