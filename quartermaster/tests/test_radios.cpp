@@ -83,7 +83,8 @@ static void positions_and_controls() {
   view.frequency_hz=QM_SDR_MIN_HZ;qm_sdr_configure(&view,QM_SDR_CONFIG_DOWN);assert(view.frequency_hz==QM_SDR_MIN_HZ);
   view.frequency_hz=QM_SDR_MAX_HZ;qm_sdr_configure(&view,QM_SDR_CONFIG_UP);assert(view.frequency_hz==QM_SDR_MAX_HZ);
   for(unsigned i=0;i<4;i++)qm_sdr_configure(&view,QM_SDR_CONFIG_STEP);assert(view.tune_step_hz==100000);
-  for(unsigned i=0;i<6;i++)qm_sdr_configure(&view,QM_SDR_CONFIG_GAIN);assert(view.manual_gain&&view.gain_tenth_db==496);
+  const int gains[]={0,87,197,297,386,496};
+  for(int gain:gains){qm_sdr_configure(&view,QM_SDR_CONFIG_GAIN);assert(view.manual_gain&&view.gain_tenth_db==gain);}
   qm_sdr_prepare(&view);assert(view.manual_gain&&view.gain_tenth_db==496);
   qm_sdr_configure(&view,QM_SDR_CONFIG_GAIN);assert(!view.manual_gain);
   assert(!qm_sdr_configure(&view,QM_SDR_CONFIG_COUNT));

@@ -31,7 +31,7 @@
 static const uint32_t SDR_PRESETS[] = {100100000U, 144390000U, 433920000U, 868100000U, 915000000U};
 static const uint32_t SDR_STEPS[] = {10000U, 100000U, 1000000U, 10000000U};
 // Nominal R820T2 ladder values, not calibrated antenna gain.
-static const int16_t SDR_GAINS[] = {0, 99, 197, 297, 386, 496};
+static const int16_t SDR_GAINS[] = {0, 87, 197, 297, 386, 496};
 #define QM_ARRAY_COUNT(array) (sizeof(array) / sizeof((array)[0]))
 
 void qm_sdr_prepare(qm_sdr_view_t *view) {

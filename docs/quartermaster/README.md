@@ -128,7 +128,7 @@ Tuning step or Requested gain; OK changes the selected value. On Frequency,
 Left/Right tunes down/up and OK cycles presets (100.100, 144.390, 433.920,
 868.100 and 915.000 MHz). Steps are 10 kHz, 100 kHz, 1 MHz and 10 MHz within
 24–1700 MHz; ADS-B stays fixed at 1090 MHz. Switching modes remembers the last
-spectrum frequency. Gain cycles automatic, then nominal manual 0.0, 9.9, 19.7,
+spectrum frequency. Gain cycles automatic, then nominal manual 0.0, 8.7, 19.7,
 29.7, 38.6 and 49.6 dB. These are requested tuner settings, not calibrated gain
 or register readback. The driver may report a gain request failure at startup.
 Stop only SDR before editing; wardriving, alerts and LoRa continue. Back returns

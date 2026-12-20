@@ -148,7 +148,7 @@ are INVALID_ARG. Control 9 replies with page 19 for actions 0–2, or page 20 fo
 not successful reception. Stop is idempotent when idle. Configuration changes
 require an idle receiver. Actions 6–8 return BUSY in ADS-B mode (fixed 1090 MHz).
 Spectrum tuning saturates at 24 and 1700 MHz, rather than wrapping. Gain cycles
-automatic then nominal 0.0/9.9/19.7/29.7/38.6/49.6 dB. Settings persist across
+automatic then nominal 0.0/8.7/19.7/29.7/38.6/49.6 dB. Settings persist across
 receiver restarts during this firmware session; they are not saved across reboot.
 An active receiver may be stopped only by its owner.
 Start while owned (even by the same client) returns BUSY; status polling is safe.
