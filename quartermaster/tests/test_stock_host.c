@@ -110,12 +110,12 @@ int main(void){
  view.lora.recent_count=1;view.lora.recent[0].length=255;memset(view.lora.recent[0].bytes,255,255);
  view.lora.recent[0].source=view.lora.recent[0].destination=view.lora.recent[0].packet_id=UINT32_MAX;
  json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,21);assert(strlen(cJSON_GetObjectItem(json,"bytes")->valuestring)==510);cJSON_Delete(json);
- view.sdr.aircraft_count=16;view.sdr.aircraft[15].icao=0xffffff;strcpy(view.sdr.aircraft[15].callsign,"<quoted>");
- json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,40);assert(cJSON_GetObjectItem(json,"icao")->valueint==0xffffff);cJSON_Delete(json);
+ view.sdr.aircraft_count=16;view.sdr.aircraft[15].has_position=true;view.sdr.aircraft[15].latitude=-89.99999;view.sdr.aircraft[15].longitude=-179.99999;view.sdr.aircraft[15].icao=0xffffff;strcpy(view.sdr.aircraft[15].callsign,"<quoted>");
+ json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,40);assert(cJSON_GetObjectItem(json,"icao")->valueint==0xffffff);assert(cJSON_GetObjectItem(json,"latitude")->valuedouble==-89.99999);cJSON_Delete(json);
  uint8_t radio_request[]={9,3};
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,2,response,sizeof(response),&length)==SPI_STATUS_OK);
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
- radio_request[1]=7;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
+ radio_request[1]=11;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
  uint8_t payload=41;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&length==0);
  payload=0;

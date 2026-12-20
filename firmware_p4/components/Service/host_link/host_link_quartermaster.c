@@ -119,6 +119,9 @@ static bool radio_json(cJSON *json, const qm_snapshot_t *view, unsigned page) {
     RADIO_NUM("mode", radio->mode);
     RADIO_NUM("frequency_hz", radio->frequency_hz);
     RADIO_NUM("sample_rate", radio->sample_rate);
+    RADIO_NUM("tune_step_hz", radio->tune_step_hz);
+    RADIO_NUM("manual_gain", radio->manual_gain);
+    RADIO_NUM("gain_tenth_db", radio->gain_tenth_db);
     RADIO_NUM("blocks", radio->blocks);
     RADIO_NUM("dropped", radio->dropped);
     RADIO_NUM("crc_errors", radio->crc_errors);
@@ -169,6 +172,13 @@ static bool radio_json(cJSON *json, const qm_snapshot_t *view, unsigned page) {
       RADIO_NUM("messages", aircraft->messages);
       RADIO_NUM("has_altitude", aircraft->has_altitude);
       RADIO_NUM("altitude_ft", aircraft->altitude_ft);
+      RADIO_NUM("seen_age_ms", view->sdr.now_ms - aircraft->last_seen_ms);
+      RADIO_NUM("has_position", aircraft->has_position);
+      if (aircraft->has_position) {
+        RADIO_NUM("latitude", aircraft->latitude);
+        RADIO_NUM("longitude", aircraft->longitude);
+        RADIO_NUM("position_age_ms", view->sdr.now_ms - aircraft->position_ms);
+      }
     }
   }
 #undef RADIO_NUM

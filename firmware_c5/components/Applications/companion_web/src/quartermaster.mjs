@@ -33,13 +33,13 @@ export function parseQuartermaster(bytes,page=0){
   if(page===19||page===20){
    uint('state',3);uint('owner',2);uint('count',page===19?4:16);str('message',63);uint('frequency_hz',1700000000);uint('dropped');
    if(page===19){uint('profile',4);str('preset',32);for(const key of ['bandwidth_khz','sf','packets','errors','malformed'])uint(key);}
-   else{uint('mode',1);for(const key of ['sample_rate','blocks','crc_errors','messages'])uint(key);
+   else{uint('mode',1);uint('manual_gain',1);uint('gain_tenth_db',496);uint('tune_step_hz',10000000);if(![10000,100000,1000000,10000000].includes(value.tune_step_hz))throw Error('Invalid tuning step.');for(const key of ['sample_rate','blocks','crc_errors','messages'])uint(key);
     if(!Number.isFinite(value.peak_dbfs)||!Number.isInteger(value.peak_offset_hz)||!Array.isArray(value.spectrum)||value.spectrum.length!==64||value.spectrum.some(bin=>!Number.isInteger(bin)||bin<0||bin>100))throw Error('Invalid spectrum.');}
   }else{
    uint('present',1);
    if(value.present&&page<25){for(const key of ['received_ms','frequency_hz','source','destination','packet_id','type'])uint(key);uint('length',255);uint('protocol',2);uint('header_valid',1);str('bytes',510);
     if(!/^[0-9a-f]*$/i.test(value.bytes)||value.bytes.length!==value.length*2||!Number.isInteger(value.rssi)||value.rssi< -200||value.rssi>0||!Number.isInteger(value.snr)||Math.abs(value.snr)>128)throw Error('Invalid LoRa packet.');
-   }else if(value.present){uint('icao',0xffffff);uint('messages');uint('has_altitude',1);str('callsign',8);if(!Number.isInteger(value.altitude_ft)||Math.abs(value.altitude_ft)>100000)throw Error('Invalid aircraft altitude.');}
+   }else if(value.present){uint('icao',0xffffff);uint('messages');uint('has_altitude',1);str('callsign',8);uint('has_position',1);uint('seen_age_ms');if(value.has_position){uint('position_age_ms',15000);if(!Number.isFinite(value.latitude)||Math.abs(value.latitude)>90||!Number.isFinite(value.longitude)||Math.abs(value.longitude)>180)throw Error('Invalid aircraft position.');}if(!Number.isInteger(value.altitude_ft)||Math.abs(value.altitude_ft)>100000)throw Error('Invalid aircraft altitude.');}
   }
   return value;
  }
@@ -83,7 +83,7 @@ export function createQuartermasterClient(link){
  return {
   async status(page=0){if(!Number.isInteger(page)||page<0||page>40)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
   async radio(action){
-   if(!Number.isInteger(action)||action<0||action>6)throw Error('Invalid receiver action.');
+   if(!Number.isInteger(action)||action<0||action>10)throw Error('Invalid receiver action.');
    return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([9,action])),action<3?19:20);
   },
   async stopRadios(){return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([10])),19);},
@@ -112,8 +112,8 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  <section data-pane="Logs" hidden><h3>Saved drives</h3><p>Only completed logs with located observations are shown. The current drive keeps recording.</p><div data-logs></div><div class="toolbar"><button data-logs-first>Refresh / first</button><button data-logs-next>Next logs</button></div><label>Upload destination<select data-upload-site><option value="0">WiGLE</option><option value="1">WDGWars</option><option value="2">Wardrift</option></select></label><p data-upload-selection>Select a saved log.</p><div class="toolbar"><button data-upload-start disabled>Upload selected log</button><button data-upload-cancel disabled>Cancel upload</button></div><progress data-upload-progress max="100" value="0" aria-label="Upload progress"></progress><p data-upload-status role="status"></p><p data-upload-error role="alert"></p><p class="notice">Connect Highboy to Wi-Fi before opening Quartermaster. Acceptance confirms receipt; processing and map updates can happen later. Original logs remain on the SD card.</p></section>
  <section data-pane="Radio" hidden><h3>Receivers</h3><p>Wardriving and alerts continue while these receivers run. Start a drive to save received packets and aircraft reports with local GPS fixes.</p>
  <article class="qm-radio-card"><h4>LoRa · SX1262</h4><p data-lora-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="0">Listen</button><button data-radio="1">Stop LoRa</button><button data-radio="2">Next preset</button></div><div data-lora-packets></div></article>
- <article class="qm-radio-card"><h4>RTL-SDR · R820T2</h4><p data-sdr-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="3">Listen</button><button data-radio="4">Stop SDR</button><button data-radio="5">Switch spectrum / ADS-B</button><button data-radio="6">Next frequency</button></div><div data-spectrum class="qm-spectrum" role="img" aria-label="Relative RF spectrum"></div><div data-aircraft></div></article>
- <p data-radio-error role="alert"></p><p class="notice">Receive only. LoRa listens to one preset at a time; headers do not authenticate senders. Spectrum levels are relative dBFS. ADS-B shows CRC-valid DF17 identity and altitude; aircraft positions are not decoded. Connect the dongle to the bottom USB-C port; bias-T stays off. USB Companion and USB SDR need the same port: use native controls or BLE Companion for SDR.</p></section>
+ <article class="qm-radio-card"><h4>RTL-SDR · R820T2</h4><p data-sdr-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="3">Listen</button><button data-radio="4">Stop SDR</button><button data-radio="5">Switch spectrum / ADS-B</button><button data-radio="6">Next preset</button><button data-radio="7">Frequency −</button><button data-radio="8">Frequency +</button><button data-radio="9">Change step</button><button data-radio="10">Change gain</button></div><p data-sdr-settings></p><p>Stop SDR to change its settings. Wardriving and alerts continue.</p><div data-spectrum class="qm-spectrum" role="img" aria-label="Relative RF spectrum"></div><div data-aircraft></div></article>
+ <p data-radio-error role="alert"></p><p class="notice">Receive only. LoRa listens to one preset at a time; headers do not authenticate senders. Spectrum levels are relative dBFS. ADS-B shows CRC-valid DF17 identity, barometric altitude and airborne positions from recent even/odd pairs. Positions expire after 15 seconds; surface positions are not decoded. Connect the dongle to the bottom USB-C port; bias-T stays off. USB Companion and USB SDR need the same port: use native controls or BLE Companion for SDR.</p></section>
  <section data-pane="Hardware" hidden><h3>Hardware</h3><dl class="details"><div><dt>GPS</dt><dd data-gps>—</dd></div><div><dt>GPS quality</dt><dd data-gps-quality>—</dd></div><div><dt>Receivers</dt><dd data-radios>—</dd></div></dl><p>Wi-Fi WebUI can hold the Wi-Fi radio; BLE Companion can hold Bluetooth. USB Companion allows both receivers.</p></section>
  <section data-pane="Settings" hidden><h3>Settings</h3><dl class="details"><div><dt>Quiet</dt><dd data-quiet>Off</dd></div><div><dt>GPS baud</dt><dd data-baud>—</dd></div></dl><div class="toolbar"><button data-action="quiet">Quiet</button><button data-action="baud">Next GPS baud</button></div><h4>Keys</h4><p data-key-status>Reading key status…</p><label>Service credential<select data-key-field>${quartermasterKeyLabels.map((name,index)=>'<option value="'+index+'">'+name+'</option>').join('')}</select></label><label>New value<input type="password" data-key-value maxlength="256" autocomplete="off" spellcheck="false" placeholder="Saved values are never returned"></label><div class="toolbar"><button data-key-save>Save key</button><button data-key-remove>Remove key</button></div><p data-key-result role="status"></p><p class="notice">Prefer entering keys on the device or over USB. Host Link authenticates commands but does not encrypt Web/BLE payloads. Keys are stored on the device and are not tested online. Upload a completed drive from Logs.</p></section>
  <section data-pane="Stats" hidden><h3>Current / last drive</h3><dl class="details"><div><dt>Suppressed alerts</dt><dd data-suppressed>0</dd></div><div><dt>Dropped / storage errors</dt><dd data-errors>—</dd></div></dl><p>Historical totals are not available in this port.</p></section>
@@ -189,14 +189,16 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
   const own=view.owner===0?' · controlled on Highboy':view.owner===1?' · Companion':'';
   const label=index?'[data-sdr-status]':'[data-lora-status]';
   $(label).textContent=states[view.state]+own+' · '+(view.frequency_hz/1e6).toFixed(3)+' MHz · '+(index?(view.mode?'ADS-B':'Spectrum')+' · '+view.messages+' messages · '+view.dropped+' IQ losses':view.preset+' · '+view.packets+' packets · '+(view.errors+view.malformed)+' rejected · '+view.dropped+' log drops')+' · '+view.message;
-  for(const action of index?[3,4,5,6]:[0,1,2])$('[data-radio="'+action+'"]').disabled=(action===1||action===4)?view.owner!==1:view.owner!==2;
+  for(const action of index?[3,4,5,6,7,8,9,10]:[0,1,2])$('[data-radio="'+action+'"]').disabled=(action===1||action===4)?view.owner!==1:view.owner!==2;
   if(index){
+   $('[data-sdr-settings]').textContent='Step '+(view.tune_step_hz/1000)+' kHz · Requested gain '+(view.manual_gain?(view.gain_tenth_db/10).toFixed(1)+' dB':'automatic');
+   for(const action of [6,7,8])$('[data-radio="'+action+'"]').disabled=view.owner!==2||!!view.mode;
    const graph=$('[data-spectrum]');graph.replaceChildren();graph.hidden=!!view.mode||view.state!==2;
    for(const height of view.spectrum){const bar=document.createElement('span');bar.style.height=Math.max(1,height)+'%';graph.append(bar);}
    graph.setAttribute('aria-label','Spectrum peak '+view.peak_dbfs.toFixed(1)+' dBFS, offset '+Math.round(view.peak_offset_hz/1000)+' kHz');
   }
  };
- for(let action=0;action<7;action++)$('[data-radio="'+action+'"]').onclick=async()=>{
+ for(let action=0;action<11;action++)$('[data-radio="'+action+'"]').onclick=async()=>{
   if(busy||closed)return;busy=true;
   try{renderRadio(await client.radio(action),action<3?0:1);$('[data-radio-error]').textContent='';}
   catch{$('[data-radio-error]').textContent='Receiver control unavailable. Stop its current owner, or check the connection.';}
@@ -210,7 +212,7 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
    for(let i=0;i<view.count;i++){
     const item=await client.status((index?25:21)+i);if(closed)return;if(!item.present)continue;
     const row=document.createElement('p');
-    row.textContent=index?item.icao.toString(16).toUpperCase().padStart(6,'0')+' · '+(item.callsign||'No callsign')+' · '+(item.has_altitude?item.altitude_ft+' ft':'Altitude unknown')+' · '+item.messages+' messages':item.length+' bytes · '+item.rssi+' dBm · SNR '+item.snr+' dB · source '+item.source.toString(16).padStart(8,'0')+' · '+item.bytes;
+    row.textContent=index?item.icao.toString(16).toUpperCase().padStart(6,'0')+' · '+(item.callsign||'No callsign')+' · '+(item.has_altitude?item.altitude_ft+' ft':'Altitude unknown')+' · '+item.messages+' reports · '+(item.has_position?item.latitude.toFixed(5)+', '+item.longitude.toFixed(5)+' · position '+Math.floor(item.position_age_ms/1000)+' s old':'Waiting for position pair')+' · heard '+Math.floor(item.seen_age_ms/1000)+' s ago':item.length+' bytes · '+item.rssi+' dBm · SNR '+item.snr+' dB · source '+item.source.toString(16).padStart(8,'0')+' · '+item.bytes;
     list.append(row);
    }
   }

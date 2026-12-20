@@ -111,6 +111,9 @@ static void esp_rtl_sdr_config_default(esp_rtl_sdr_config_t *c) {memset(c,0,size
 static esp_err_t esp_rtl_sdr_install(const esp_rtl_sdr_config_t *c,void **handle) {config=*c;*handle=&config;return failure==4?ESP_FAIL:ESP_OK;}
 static esp_err_t esp_rtl_sdr_uninstall(void *handle) {assert(handle);++uninstalls;if(failure==6 && uninstalls==1)return ESP_ERR_TIMEOUT;return ESP_OK;}
 static esp_err_t esp_rtl_sdr_get_device_info(void *h,esp_rtl_sdr_device_info_t *i) {(void)h;i->present=true;return ESP_OK;}
+#define ESP_RTL_SDR_GAIN_MODE_AUTO 0
+static esp_err_t esp_rtl_sdr_set_tuner_gain_mode(void *h,int mode){(void)h;assert(mode==ESP_RTL_SDR_GAIN_MODE_AUTO);return failure==14?ESP_FAIL:ESP_OK;}
+static esp_err_t esp_rtl_sdr_set_tuner_gain(void *h,int gain){(void)h;assert(gain==297);return failure==16?ESP_FAIL:ESP_OK;}
 static esp_err_t esp_rtl_sdr_set_bias_tee(void *h,bool on) {(void)h;assert(!on);return ESP_OK;}
 static esp_err_t esp_rtl_sdr_start_hz(void *h,uint32_t frequency,uint32_t rate) {(void)h;assert((frequency==433920000 && rate==1024000)||(frequency==1090000000&&rate==2000000));return failure==5?ESP_FAIL:ESP_OK;}
 static int esp_rtl_sdr_get_state(void *h) {(void)h;memset(iq_data,128,sizeof(iq_data));esp_rtl_sdr_iq_block_t iq={iq_data,sizeof(iq_data)};if(config.event_cb)config.event_cb(4,&iq,NULL);return 2;}
@@ -127,9 +130,9 @@ harness = r"""
 #include "sdr_spectrum.c"
 static void fake_delay(unsigned ticks) {(void)ticks;++delays;if(delays>=9 || (failure==9 && delays>=2))atomic_store(&s_stop,true);}
 int main(void) {
- for(failure=0;failure<=13;++failure) {
+ for(failure=0;failure<=16;++failure) {
   memset(&config,0,sizeof(config));received_blocks=0;task=NULL;allocations=frees_power=releases=leases=routed=power=uninstalls=delays=0;
-  uint32_t id=0;void *owner=(void*)1;sdr_spectrum_config_t stream={.center_hz=1090000000,.sample_rate_hz=2000000,.require_r820t2=true,.on_iq=consume,.context=(void*)3};
+  uint32_t id=0;void *owner=(void*)1;sdr_spectrum_config_t stream={.center_hz=1090000000,.sample_rate_hz=2000000,.require_r820t2=true,.configure_gain=true,.manual_gain=failure>=15,.gain_tenth_db=297,.on_iq=consume,.context=(void*)3};
   esp_err_t e=failure>=10?sdr_spectrum_start_config(owner,&stream,&id):sdr_spectrum_start(owner,&id);
   if(failure==1) {assert(e==ESP_ERR_NO_MEM && id==0);continue;}
   assert(e==ESP_OK && id!=0);
@@ -137,12 +140,12 @@ int main(void) {
   assert(sdr_spectrum_stop((void*)2,id)==ESP_ERR_INVALID_STATE);
   task(NULL);
   sdr_spectrum_frame_t frame;assert(sdr_spectrum_poll(owner,id,&frame)==ESP_OK);
-  if(failure==0 || failure==6 || failure==10 || failure==13)assert(frame.sequence>0);
+  if(failure==0 || failure==6 || failure==10 || failure==13 || failure==15)assert(frame.sequence>0);
   else if(failure==9)assert(frame.error==ESP_OK && uninstalls==0 && allocations==3 && frees_power==0);
   else assert(frame.error!=ESP_OK);
   if(failure==10||failure==13)assert(received_blocks>0&&config.delivery_mode==ESP_RTL_SDR_DELIVERY_READ&&config.pull_ring_bytes==262144);
   if(failure==11)assert(frame.error==ESP_ERR_NOT_SUPPORTED&&!received_blocks);
-  if(failure==12)assert(!received_blocks);
+  if(failure==12||failure==14||failure==16)assert(!received_blocks);
   assert(!power && !routed && !role && leases==0 && s_iq==NULL);
   if(failure==6) assert(uninstalls==2);
   if(failure==7) assert(frees_power==1);

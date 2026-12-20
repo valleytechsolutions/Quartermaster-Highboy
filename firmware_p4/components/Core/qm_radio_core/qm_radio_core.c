@@ -16,9 +16,170 @@
 #include "qm_radio_core.h"
 #include <math.h>
 #include <string.h>
-#define QM_PI            3.14159265358979323846f
-#define QM_ADSB_RATE     2000000U
-#define QM_ADSB_CRC_POLY 0xfff409U
+#define QM_PI                3.14159265358979323846f
+#define QM_ADSB_RATE         2000000U
+#define QM_ADSB_CRC_POLY     0xfff409U
+#define QM_CPR_SCALE         131072.0
+#define QM_CPR_PI            3.14159265358979323846
+#define QM_CPR_EVEN_ZONES    60
+#define QM_CPR_ODD_ZONES     59
+#define QM_CPR_POLAR_LAT     87.0
+#define QM_SDR_DEFAULT_HZ    100100000U
+#define QM_SDR_DEFAULT_STEP  100000U
+#define QM_SDR_SPECTRUM_RATE 1024000U
+#define QM_SDR_ADSB_HZ       1090000000U
+static const uint32_t SDR_PRESETS[] = {100100000U, 144390000U, 433920000U, 868100000U, 915000000U};
+static const uint32_t SDR_STEPS[] = {10000U, 100000U, 1000000U, 10000000U};
+// Nominal R820T2 ladder values, not calibrated antenna gain.
+static const int16_t SDR_GAINS[] = {0, 99, 197, 297, 386, 496};
+#define QM_ARRAY_COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+void qm_sdr_prepare(qm_sdr_view_t *view) {
+  uint32_t frequency = view->frequency_hz, remembered = view->spectrum_frequency_hz;
+  uint32_t step = view->tune_step_hz;
+  uint8_t mode = view->mode;
+  bool manual = view->manual_gain;
+  int16_t gain = view->gain_tenth_db;
+  memset(view, 0, sizeof(*view));
+  view->mode = mode;
+  view->frequency_hz = mode ? QM_SDR_ADSB_HZ : frequency ? frequency : QM_SDR_DEFAULT_HZ;
+  view->spectrum_frequency_hz = remembered ? remembered : QM_SDR_DEFAULT_HZ;
+  view->sample_rate = mode ? QM_ADSB_RATE : QM_SDR_SPECTRUM_RATE;
+  view->tune_step_hz = step ? step : QM_SDR_DEFAULT_STEP;
+  view->manual_gain = manual;
+  view->gain_tenth_db = gain;
+  view->peak_dbfs = -120;
+}
+bool qm_sdr_configure(qm_sdr_view_t *view, qm_sdr_config_action_t action) {
+  if (!view || (unsigned)action >= QM_SDR_CONFIG_COUNT)
+    return false;
+  if (!view->frequency_hz)
+    qm_sdr_prepare(view);
+  switch (action) {
+    case QM_SDR_CONFIG_MODE:
+      if (!view->mode)
+        view->spectrum_frequency_hz = view->frequency_hz;
+      view->mode = !view->mode;
+      view->frequency_hz = view->mode ? QM_SDR_ADSB_HZ : view->spectrum_frequency_hz;
+      view->sample_rate = view->mode ? QM_ADSB_RATE : QM_SDR_SPECTRUM_RATE;
+      break;
+    case QM_SDR_CONFIG_PRESET: {
+      if (view->mode)
+        return false;
+      unsigned index = 0;
+      while (index < QM_ARRAY_COUNT(SDR_PRESETS) && SDR_PRESETS[index] != view->frequency_hz)
+        index++;
+      view->frequency_hz = SDR_PRESETS[index < QM_ARRAY_COUNT(SDR_PRESETS)
+                                           ? (index + 1U) % QM_ARRAY_COUNT(SDR_PRESETS)
+                                           : 0];
+      break;
+    }
+    case QM_SDR_CONFIG_DOWN:
+    case QM_SDR_CONFIG_UP:
+      if (view->mode)
+        return false;
+      if (action == QM_SDR_CONFIG_DOWN)
+        view->frequency_hz = view->frequency_hz - QM_SDR_MIN_HZ < view->tune_step_hz
+                                 ? QM_SDR_MIN_HZ
+                                 : view->frequency_hz - view->tune_step_hz;
+      else
+        view->frequency_hz = QM_SDR_MAX_HZ - view->frequency_hz < view->tune_step_hz
+                                 ? QM_SDR_MAX_HZ
+                                 : view->frequency_hz + view->tune_step_hz;
+      break;
+    case QM_SDR_CONFIG_STEP: {
+      unsigned index = 0;
+      while (index < QM_ARRAY_COUNT(SDR_STEPS) && SDR_STEPS[index] != view->tune_step_hz)
+        index++;
+      view->tune_step_hz = SDR_STEPS[(index + 1U) % QM_ARRAY_COUNT(SDR_STEPS)];
+      break;
+    }
+    case QM_SDR_CONFIG_GAIN: {
+      if (!view->manual_gain) {
+        view->manual_gain = true;
+        view->gain_tenth_db = SDR_GAINS[0];
+      } else {
+        unsigned index = 0;
+        while (index < QM_ARRAY_COUNT(SDR_GAINS) && SDR_GAINS[index] != view->gain_tenth_db)
+          index++;
+        view->manual_gain = index + 1U < QM_ARRAY_COUNT(SDR_GAINS);
+        view->gain_tenth_db = view->manual_gain ? SDR_GAINS[index + 1U] : 0;
+      }
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+}
+
+void qm_adsb_expire(qm_sdr_view_t *view, uint32_t now_ms) {
+  view->now_ms = now_ms;
+  for (unsigned i = 0; i < view->aircraft_count; i++) {
+    qm_aircraft_t *aircraft = &view->aircraft[i];
+    if (aircraft->has_position && now_ms - aircraft->position_ms > QM_ADSB_POSITION_MS)
+      aircraft->has_position = false;
+    for (unsigned parity = 0; parity < 2; parity++)
+      if (view->cpr[i].valid[parity] && now_ms - view->cpr[i].received_ms[parity] > QM_ADSB_PAIR_MS)
+        view->cpr[i].valid[parity] = false;
+  }
+}
+void qm_sdr_time(qm_sdr_decoder_t *decoder, qm_sdr_view_t *view, uint32_t now_ms) {
+  decoder->external_clock = true;
+  decoder->now_ms = now_ms;
+  qm_adsb_expire(view, now_ms);
+}
+static int cpr_mod(int value, int divisor) {
+  int remainder = value % divisor;
+  return remainder < 0 ? remainder + divisor : remainder;
+}
+static int cpr_zones(double latitude) {
+  double absolute = fabs(latitude);
+  if (absolute > QM_CPR_POLAR_LAT)
+    return 1;
+  if (absolute == QM_CPR_POLAR_LAT)
+    return 2;
+  if (absolute == 0)
+    return QM_CPR_ODD_ZONES;
+  double cosine = cos(absolute * QM_CPR_PI / 180.0);
+  double angle = acos(1.0 - (1.0 - cos(QM_CPR_PI / 30.0)) / (cosine * cosine));
+  return (int)floor(2.0 * QM_CPR_PI / angle);
+}
+// Airborne global CPR equations: mode-s.org, The 1090 MHz Riddle, airborne position.
+// An even/odd pair removes ambiguity without using the receiver's GPS location.
+static void cpr_position(qm_aircraft_t *aircraft, const qm_cpr_pair_t *pair, unsigned latest) {
+  if (!pair->valid[0] || !pair->valid[1] || pair->gnss[0] != pair->gnss[1])
+    return;
+  double even = pair->latitude[0] / QM_CPR_SCALE;
+  double odd = pair->latitude[1] / QM_CPR_SCALE;
+  int latitude_index = (int)floor(QM_CPR_ODD_ZONES * even - QM_CPR_EVEN_ZONES * odd + 0.5);
+  double latitude[2] = {
+      360.0 / QM_CPR_EVEN_ZONES * (cpr_mod(latitude_index, QM_CPR_EVEN_ZONES) + even),
+      360.0 / QM_CPR_ODD_ZONES * (cpr_mod(latitude_index, QM_CPR_ODD_ZONES) + odd)};
+  for (unsigned i = 0; i < 2; i++) {
+    if (latitude[i] >= 270.0)
+      latitude[i] -= 360.0;
+    if (fabs(latitude[i]) > 90.0)
+      return;
+  }
+  int zones = cpr_zones(latitude[0]);
+  if (zones != cpr_zones(latitude[1]))
+    return;
+  even = pair->longitude[0] / QM_CPR_SCALE;
+  odd = pair->longitude[1] / QM_CPR_SCALE;
+  int longitude_index = (int)floor(even * (zones - 1) - odd * zones + 0.5);
+  int longitude_zones = zones - (int)latest;
+  if (longitude_zones < 1)
+    longitude_zones = 1;
+  double longitude =
+      360.0 / longitude_zones * (cpr_mod(longitude_index, longitude_zones) + (latest ? odd : even));
+  if (longitude >= 180.0)
+    longitude -= 360.0;
+  aircraft->latitude = latitude[latest];
+  aircraft->longitude = longitude;
+  aircraft->position_ms = pair->received_ms[latest];
+  aircraft->has_position = true;
+}
 static const qm_lora_profile_t PROFILES[] = {
     {"Raw 915 SF7", 915000000, 125, 0x1424, 12, 7, 1, QM_LORA_RAW},
     {"LoRaWAN US ch0 SF7", 902300000, 125, 0x3444, 8, 7, 1, QM_LORA_LORAWAN},
@@ -103,6 +264,9 @@ uint32_t qm_adsb_crc(const uint8_t *frame, size_t bytes) {
   return crc;
 }
 bool qm_adsb_frame(qm_sdr_view_t *view, const uint8_t *frame, uint32_t now_ms) {
+  if (!view || !frame)
+    return false;
+  qm_adsb_expire(view, now_ms);
   if ((frame[0] >> 3) != 17)
     return false;
   if (qm_adsb_crc(frame, QM_ADSB_FRAME_BYTES)) {
@@ -128,6 +292,7 @@ bool qm_adsb_frame(qm_sdr_view_t *view, const uint8_t *frame, uint32_t now_ms) {
           index = i;
     }
     memset(&view->aircraft[index], 0, sizeof(view->aircraft[index]));
+    memset(&view->cpr[index], 0, sizeof(view->cpr[index]));
     view->aircraft[index].icao = icao;
   }
   qm_aircraft_t *aircraft = &view->aircraft[index];
@@ -147,11 +312,25 @@ bool qm_adsb_frame(qm_sdr_view_t *view, const uint8_t *frame, uint32_t now_ms) {
     }
     for (int i = 7; i >= 0 && aircraft->callsign[i] == ' '; i--)
       aircraft->callsign[i] = 0;
-  } else if (type >= 9 && type <= 18) {
+  } else if ((type >= 9 && type <= 18) || (type >= 20 && type <= 22)) {
     unsigned alt = (unsigned)frame[5] << 4 | (frame[6] >> 4);
-    aircraft->has_altitude = (alt & 16U) != 0;
+    aircraft->has_altitude = type <= 18 && (alt & 16U) != 0;
     if (aircraft->has_altitude)
       aircraft->altitude_ft = (int32_t)(((alt & 0xfe0U) >> 1) | (alt & 15U)) * 25 - 1000;
+    unsigned parity = (frame[6] >> 2) & 1U;
+    qm_cpr_pair_t *pair = &view->cpr[index];
+    pair->latitude[parity] =
+        ((uint32_t)(frame[6] & 3U) << 15) | ((uint32_t)frame[7] << 7) | (frame[8] >> 1);
+    pair->longitude[parity] =
+        ((uint32_t)(frame[8] & 1U) << 16) | ((uint32_t)frame[9] << 8) | frame[10];
+    pair->received_ms[parity] = now_ms;
+    pair->valid[parity] = true;
+    pair->gnss[parity] = type >= 20;
+    cpr_position(aircraft, pair, parity);
+  } else if (type >= 5 && type <= 8) {
+    // Surface CPR uses different grids and needs a reference; never reuse airborne pairs.
+    memset(&view->cpr[index], 0, sizeof(view->cpr[index]));
+    aircraft->has_position = aircraft->has_altitude = false;
   }
   return true;
 }
@@ -240,7 +419,10 @@ static void adsb_samples(qm_sdr_decoder_t *decoder, qm_sdr_view_t *view) {
       return;
     frame[bit / 8] |= (uint8_t)((a > b ? 1U : 0U) << (7 - bit % 8));
   }
-  qm_adsb_frame(view, frame, (uint32_t)(decoder->samples / (QM_ADSB_RATE / 1000)));
+  qm_adsb_frame(view,
+                frame,
+                decoder->external_clock ? decoder->now_ms
+                                        : (uint32_t)(decoder->samples / (QM_ADSB_RATE / 1000)));
 }
 void qm_sdr_iq(qm_sdr_decoder_t *decoder, qm_sdr_view_t *view, const uint8_t *iq, size_t bytes) {
   if (!decoder || !view || !iq)

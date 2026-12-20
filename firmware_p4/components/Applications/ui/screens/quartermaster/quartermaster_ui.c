@@ -97,7 +97,11 @@ static void action(qm_action_t value) {
     error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_QUIET);
   else if (value == QM_ACTION_BAUD)
     error = quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_BAUD);
-  else if (value >= QM_ACTION_LORA && value <= QM_ACTION_SDR_TUNE) {
+  else if (value >= QM_ACTION_SDR_DOWN && value <= QM_ACTION_SDR_GAIN) {
+    error = quartermaster_radio_control(
+        QUARTERMASTER_OWNER_NATIVE,
+        (quartermaster_radio_control_t)(QUARTERMASTER_SDR_DOWN + value - QM_ACTION_SDR_DOWN));
+  } else if (value >= QM_ACTION_LORA && value <= QM_ACTION_SDR_TUNE) {
     quartermaster_radio_control_t control =
         value == QM_ACTION_LORA ? (quartermaster_radio_owner(false) != QUARTERMASTER_OWNER_COUNT
                                        ? QUARTERMASTER_LORA_STOP

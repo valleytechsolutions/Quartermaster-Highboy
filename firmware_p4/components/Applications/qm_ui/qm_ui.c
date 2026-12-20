@@ -110,6 +110,7 @@ static qm_snapshot_t s_view;
 static qm_ui_action_cb_t s_action;
 static uint32_t s_boot_started, s_selected_alert_id;
 static unsigned s_page, s_selection;
+static unsigned s_sdr_selection;
 static bool s_booting, s_simulated, s_confirm;
 static const char *PAGE_NAMES[] = {"WARDRIVE",
                                    "DEVICES",
@@ -125,7 +126,8 @@ static const char *PAGE_NAMES[] = {"WARDRIVE",
                                    "NODE",
                                    "KEYS",
                                    "EDIT KEY",
-                                   "UPLOAD"};
+                                   "UPLOAD",
+                                   "SDR CONTROLS"};
 
 static lv_obj_t *
 label(lv_obj_t *parent, int x, int y, int width, const lv_font_t *font, uint32_t color) {
@@ -219,7 +221,7 @@ static void build_page(void) {
       text(s_rows[i], HOME_ICONS[i]);
     }
   } else if (s_stock && !s_confirm &&
-             (s_page == QM_PAGE_SETTINGS ||
+             (s_page == QM_PAGE_SETTINGS || s_page == QM_PAGE_SDR_SETTINGS ||
               (s_page == QM_PAGE_KEYS && !s_key_clear && s_credentials.available))) {
     for (unsigned i = 0; i < QM_SETTINGS_ITEMS; i++) {
       s_tiles[i] = box(s_body, 12, i * 44, 216, 40, QM_UI_SURFACE);
@@ -307,6 +309,14 @@ static void build_page(void) {
     s_rows[7] = label(s_body, 23, 139, 194, &lv_font_montserrat_12, QM_UI_CREAM);
     s_rows[8] = label(s_body, 23, 156, 194, &lv_font_montserrat_12, QM_UI_MUTED);
   } else {
+    if (s_page == QM_PAGE_SDR && !s_confirm) {
+      lv_obj_t *card = box(s_body, 12, 43, 216, 91, QM_UI_SURFACE);
+      if (card == NULL)
+        return;
+      lv_obj_set_style_radius(card, QM_MENU_RADIUS, 0);
+      lv_obj_set_style_border_width(card, QM_MENU_BORDER, 0);
+      lv_obj_set_style_border_color(card, lv_color_hex(QM_UI_RULE), 0);
+    }
     for (unsigned i = 0; i < 8; i++)
       s_rows[i] = label(s_body,
                         12,
@@ -321,6 +331,14 @@ static void build_page(void) {
         lv_obj_set_style_text_font(s_rows[i], &lv_font_montserrat_12, 0);
     }
     if (s_page == 6 && !s_confirm) {
+      const int positions[] = {0, 22, 51, 75, 96, 114, 142, 162};
+      for (unsigned i = 0; i < 8; i++) {
+        lv_obj_set_y(s_rows[i], positions[i]);
+        if (i >= 2 && i <= 5) {
+          lv_obj_set_x(s_rows[i], 22);
+          lv_obj_set_width(s_rows[i], 196);
+        }
+      }
       for (unsigned i = 0; i < QM_SDR_BINS; i++)
         s_bars[i] = box(s_body, 24 + i * 3, 115, 2, 1, QM_UI_GOLD);
       for (unsigned i = 1; i < 8; i++)
@@ -357,6 +375,7 @@ void qm_ui_init(qm_ui_action_cb_t action, bool simulated) {
   s_simulated = simulated;
   s_page = s_stock ? QM_PAGE_HOME : QM_PAGE_WARDRIVE;
   s_selection = s_home_selection = s_settings_selection = s_key_selection = 0;
+  s_sdr_selection = 0;
   s_editor_cursor = s_editor_map = 0;
   s_log_selection = s_upload_site = 0;
   s_upload_confirm = false;
@@ -614,7 +633,8 @@ static bool menu_key(qm_key_t key) {
     return true;
   }
   if (key == QM_KEY_BACK) {
-    qm_ui_open_page(s_page == QM_PAGE_KEYS                              ? QM_PAGE_SETTINGS
+    qm_ui_open_page(s_page == QM_PAGE_SDR_SETTINGS                      ? QM_PAGE_SDR
+                    : s_page == QM_PAGE_KEYS                            ? QM_PAGE_SETTINGS
                     : (s_page == QM_PAGE_LORA || s_page == QM_PAGE_SDR) ? QM_PAGE_RADIO
                                                                         : QM_PAGE_HOME);
     return true;
@@ -687,6 +707,19 @@ static bool menu_key(qm_key_t key) {
       s_radio_selection = !s_radio_selection;
     return true;
   }
+  if (s_page == QM_PAGE_SDR_SETTINGS) {
+    if (key == QM_KEY_UP || key == QM_KEY_DOWN)
+      s_sdr_selection = (s_sdr_selection + (key == QM_KEY_DOWN ? 1 : 3)) % 4;
+    else if (s_action && (key == QM_KEY_OK || key == QM_KEY_LEFT || key == QM_KEY_RIGHT)) {
+      const qm_action_t actions[] = {
+          QM_ACTION_SDR_MODE, QM_ACTION_SDR_TUNE, QM_ACTION_SDR_STEP, QM_ACTION_SDR_GAIN};
+      qm_action_t action = actions[s_sdr_selection];
+      if (s_sdr_selection == 1 && key != QM_KEY_OK)
+        action = key == QM_KEY_LEFT ? QM_ACTION_SDR_DOWN : QM_ACTION_SDR_UP;
+      s_action(action);
+    }
+    return true;
+  }
   if (s_page >= QM_PAGE_HOME)
     return true;
   if (key == QM_KEY_LEFT || key == QM_KEY_RIGHT) {
@@ -713,6 +746,32 @@ static bool menu_update(char *line, size_t capacity) {
           s_tile_labels[i], lv_color_hex(selected ? QM_UI_GOLD : QM_UI_CREAM), 0);
     }
     text(s_footer, "OK Open                   Back Exit");
+  } else if (s_page == QM_PAGE_SDR_SETTINGS) {
+    const qm_sdr_view_t *radio = &s_view.sdr;
+    const char *names[] = {"Receiver mode", "Frequency", "Tuning step", "Requested gain"};
+    for (unsigned i = 0; i < 4; i++) {
+      text(s_rows[i * 2], names[i]);
+      lv_obj_set_style_border_color(
+          s_tiles[i], lv_color_hex(i == s_sdr_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
+      lv_obj_set_style_text_color(
+          s_rows[i * 2], lv_color_hex(i == s_sdr_selection ? QM_UI_GOLD : QM_UI_CREAM), 0);
+    }
+    text(s_rows[1], radio->mode ? "ADS-B / 2.000 MS/s" : "Spectrum / 1.024 MS/s");
+    snprintf(
+        line, capacity, "%.3f MHz%s", radio->frequency_hz / 1e6, radio->mode ? " / fixed" : "");
+    text(s_rows[3], line);
+    snprintf(line, capacity, "%lu kHz", (unsigned long)(radio->tune_step_hz / 1000U));
+    text(s_rows[5], line);
+    if (radio->manual_gain)
+      snprintf(line, capacity, "Manual %.1f dB", radio->gain_tenth_db / 10.0);
+    else
+      snprintf(line, capacity, "Automatic");
+    text(s_rows[7], line);
+    text(s_footer,
+         radio->state == QM_RECEIVER_LISTENING || radio->state == QM_RECEIVER_STARTING
+             ? "Stop SDR to edit       Back Receiver"
+         : s_sdr_selection == 1 ? "L/R Tune    OK Preset    Back Return"
+                                : "Up/Down Select    OK Change");
   } else if (s_page == QM_PAGE_SETTINGS) {
     const char *names[] = {"Keys", "GPS baud", "Alert sound", "Uploads"};
     for (unsigned i = 0; i < QM_SETTINGS_ITEMS; i++) {
@@ -1313,30 +1372,51 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
                (unsigned long)radio->dropped);
       text(s_rows[7], line);
     } else if (radio->mode && radio->state == QM_RECEIVER_LISTENING) {
-      for (unsigned i = 0; i < 2; i++)
-        if (i < radio->aircraft_count) {
-          const qm_aircraft_t *a = &radio->aircraft[(s_selection + i) % radio->aircraft_count];
+      if (radio->aircraft_count) {
+        const qm_aircraft_t *a = &radio->aircraft[s_selection % radio->aircraft_count];
+        snprintf(line,
+                 sizeof(line),
+                 "%06lX   %s",
+                 (unsigned long)a->icao,
+                 a->callsign[0] ? a->callsign : "No callsign yet");
+        text(s_rows[2], line);
+        if (a->has_altitude)
           snprintf(line,
                    sizeof(line),
-                   "%06lX   %s",
-                   (unsigned long)a->icao,
-                   a->callsign[0] ? a->callsign : "No callsign yet");
-          text(s_rows[2 + i * 2], line);
-          if (a->has_altitude)
-            snprintf(line,
-                     sizeof(line),
-                     "%ld ft / %lu messages",
-                     (long)a->altitude_ft,
-                     (unsigned long)a->messages);
-          else
-            snprintf(
-                line, sizeof(line), "Altitude unknown / %lu messages", (unsigned long)a->messages);
-          text(s_rows[3 + i * 2], line);
+                   "%ld ft baro / %lu reports",
+                   (long)a->altitude_ft,
+                   (unsigned long)a->messages);
+        else
+          snprintf(
+              line, sizeof(line), "Altitude unknown / %lu messages", (unsigned long)a->messages);
+        text(s_rows[3], line);
+        if (a->has_position) {
+          snprintf(line, sizeof(line), "Lat  %+.5f", a->latitude);
+          text(s_rows[4], line);
+          snprintf(line, sizeof(line), "Lon %+.5f", a->longitude);
+          text(s_rows[5], line);
+          snprintf(line,
+                   sizeof(line),
+                   "Position age %lu s",
+                   (unsigned long)((radio->now_ms - a->position_ms) / 1000U));
+        } else {
+          text(s_rows[4], "Waiting for position pair");
+          text(s_rows[5], "No current aircraft location");
+          snprintf(line,
+                   sizeof(line),
+                   "Last heard %lu s ago",
+                   (unsigned long)((radio->now_ms - a->last_seen_ms) / 1000U));
         }
-      snprintf(line, sizeof(line), "%lu CRC-valid DF17 messages", (unsigned long)radio->messages);
+        text(s_rows[7], line);
+      } else
+        text(s_rows[7], "Waiting for aircraft broadcasts");
+      snprintf(line,
+               sizeof(line),
+               "Aircraft %u/%u / %lu frames",
+               radio->aircraft_count ? s_selection % radio->aircraft_count + 1U : 0,
+               radio->aircraft_count,
+               (unsigned long)radio->messages);
       text(s_rows[6], line);
-      text(s_rows[7],
-           radio->aircraft_count ? "Position decoding pending" : "Waiting for aircraft broadcasts");
     } else {
       text(s_rows[2], radio->message);
       lv_label_set_long_mode(s_rows[2], LV_LABEL_LONG_WRAP);
@@ -1347,7 +1427,7 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
       text(s_rows[7], radio->mode ? "Mode: ADS-B 1090" : "Mode: spectrum");
     }
     text(s_footer,
-         s_stock ? "OK Run/Stop  Up Mode  D Tune/List"
+         s_stock ? "OK Run/Stop   Up Setup   D Next"
                  : "OK Listen / Stop  Up Mode\nDown Tune (idle)  Left / Right Pages");
   }
 }
@@ -1423,9 +1503,12 @@ void qm_ui_key(qm_key_t key) {
   } else if (s_page == 6) {
     if (key == QM_KEY_OK)
       s_action(QM_ACTION_SDR);
-    else if (key == QM_KEY_UP)
-      s_action(QM_ACTION_SDR_MODE);
-    else if (key == QM_KEY_DOWN) {
+    else if (key == QM_KEY_UP) {
+      if (s_stock)
+        qm_ui_open_page(QM_PAGE_SDR_SETTINGS);
+      else
+        s_action(QM_ACTION_SDR_MODE);
+    } else if (key == QM_KEY_DOWN) {
       if (s_view.sdr.mode && s_view.sdr.state == QM_RECEIVER_LISTENING)
         s_selection++;
       else

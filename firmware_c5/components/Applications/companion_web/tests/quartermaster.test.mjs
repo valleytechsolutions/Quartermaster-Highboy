@@ -199,21 +199,25 @@ test('Companion selects a saved log, confirms upload, keeps live drive status an
 });
 
 const lora={version:1,state:0,owner:2,count:0,message:'Off',frequency_hz:915000000,dropped:0,profile:0,preset:'Raw 915 SF7',bandwidth_khz:125,sf:7,packets:0,errors:0,malformed:0};
-const sdr={version:1,state:0,owner:2,count:0,message:'Off',frequency_hz:100100000,dropped:0,mode:0,sample_rate:1024000,blocks:0,crc_errors:0,messages:0,peak_dbfs:-120,peak_offset_hz:0,spectrum:Array(64).fill(0)};
+const sdr={tune_step_hz:100000,manual_gain:0,gain_tenth_db:0,version:1,state:0,owner:2,count:0,message:'Off',frequency_hz:100100000,dropped:0,mode:0,sample_rate:1024000,blocks:0,crc_errors:0,messages:0,peak_dbfs:-120,peak_offset_hz:0,spectrum:Array(64).fill(0)};
 test('receiver pages validate ownership, bounded spectrum, packet bytes and aircraft',()=>{
  assert.deepEqual(parseQuartermaster(encode(lora),19),lora);assert.deepEqual(parseQuartermaster(encode(sdr),20),sdr);
  for(const bad of [{...lora,owner:3},{...lora,count:5},{...lora,profile:5}])assert.throws(()=>parseQuartermaster(encode(bad),19));
  assert.throws(()=>parseQuartermaster(encode({...sdr,spectrum:Array(65).fill(0)}),20));assert.throws(()=>parseQuartermaster(encode({...sdr,spectrum:Array(64).fill(101)}),20));
  const packet={version:1,present:1,received_ms:1000,frequency_hz:915000000,source:1,destination:2,packet_id:3,type:0,length:1,protocol:0,header_valid:0,bytes:'2a',rssi:-70,snr:8};
  assert.deepEqual(parseQuartermaster(encode(packet),21),packet);assert.throws(()=>parseQuartermaster(encode({...packet,bytes:'<img>'}),21));
- const aircraft={version:1,present:1,icao:0x40621d,messages:1,has_altitude:1,altitude_ft:38000,callsign:'TEST'};
+ const aircraft={has_position:0,seen_age_ms:0,version:1,present:1,icao:0x40621d,messages:1,has_altitude:1,altitude_ft:38000,callsign:'TEST'};
+ const position={...aircraft,has_position:1,latitude:52.257202,longitude:3.919373,position_age_ms:1000};
+ assert.deepEqual(parseQuartermaster(encode(position),25),position);
+ for(const invalid of [{latitude:91},{longitude:-181},{position_age_ms:15001},{latitude:null},{has_position:2}])assert.throws(()=>parseQuartermaster(encode({...position,...invalid}),25));
+ for(const invalid of [{manual_gain:2},{gain_tenth_db:497},{tune_step_hz:123}])assert.throws(()=>parseQuartermaster(encode({...sdr,...invalid}),20));
  assert.deepEqual(parseQuartermaster(encode(aircraft),40),aircraft);assert.throws(()=>parseQuartermaster(encode({...aircraft,icao:0x1000000}),40));
 });
 test('receiver commands use the shared Host Link route with strict action bounds',async()=>{
  const calls=[];const client=createQuartermasterClient({command:async(category,operation,payload)=>{calls.push([category,operation,...payload]);return encode(payload[0]===9&&payload[1]>=3?sdr:lora);}});
- for(let action=0;action<7;action++)await client.radio(action);await client.stopRadios();
- assert.deepEqual(calls[3],[0,0x8b,9,3]);assert.deepEqual(calls[7],[0,0x8b,10]);
- await assert.rejects(client.radio(7));await assert.rejects(client.radio(-1));await assert.rejects(client.status(41));
+ for(let action=0;action<11;action++)await client.radio(action);await client.stopRadios();
+ assert.deepEqual(calls[3],[0,0x8b,9,3]);assert.deepEqual(calls[11],[0,0x8b,10]);
+ await assert.rejects(client.radio(11));await assert.rejects(client.radio(-1));await assert.rejects(client.status(41));
 });
 test('receiver navigation, stop ownership and disconnect leave drive polling available',async()=>{
  const previous=globalThis.document,dialog=new Element(),calls=[],waiters=[];

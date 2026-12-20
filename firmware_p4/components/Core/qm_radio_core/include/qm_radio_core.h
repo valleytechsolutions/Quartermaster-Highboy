@@ -28,6 +28,10 @@ extern "C" {
 #define QM_ADSB_FRAME_BYTES 14
 #define QM_ADSB_WINDOW      240
 #define QM_AIRCRAFT_COUNT   16
+#define QM_ADSB_PAIR_MS     10000U
+#define QM_ADSB_POSITION_MS 15000U
+#define QM_SDR_MIN_HZ       24000000U
+#define QM_SDR_MAX_HZ       1700000000U
 typedef enum {
   QM_RECEIVER_OFF,
   QM_RECEIVER_STARTING,
@@ -60,7 +64,23 @@ typedef struct {
   char callsign[9];
   int32_t altitude_ft;
   bool has_altitude;
+  bool has_position;
+  double latitude, longitude;
+  uint32_t position_ms;
 } qm_aircraft_t;
+typedef struct {
+  uint32_t latitude[2], longitude[2], received_ms[2];
+  bool valid[2], gnss[2];
+} qm_cpr_pair_t;
+typedef enum {
+  QM_SDR_CONFIG_MODE,
+  QM_SDR_CONFIG_PRESET,
+  QM_SDR_CONFIG_DOWN,
+  QM_SDR_CONFIG_UP,
+  QM_SDR_CONFIG_STEP,
+  QM_SDR_CONFIG_GAIN,
+  QM_SDR_CONFIG_COUNT
+} qm_sdr_config_action_t;
 typedef struct {
   uint8_t kind;
   uint32_t received_ms;
@@ -70,10 +90,14 @@ typedef struct {
 typedef struct {
   uint8_t state, mode;
   uint32_t frequency_hz, sample_rate, blocks, dropped, crc_errors, messages;
+  uint32_t spectrum_frequency_hz, tune_step_hz, now_ms;
+  int16_t gain_tenth_db;
+  bool manual_gain;
   float peak_dbfs;
   int32_t peak_offset_hz;
   uint8_t spectrum[QM_SDR_BINS], aircraft_count;
   qm_aircraft_t aircraft[QM_AIRCRAFT_COUNT];
+  qm_cpr_pair_t cpr[QM_AIRCRAFT_COUNT];
   char message[64];
 } qm_sdr_view_t;
 typedef struct {
@@ -82,12 +106,20 @@ typedef struct {
   uint8_t iq_pending;
   bool has_iq_pending;
   uint64_t samples;
+  uint32_t now_ms;
+  bool external_clock;
 } qm_sdr_decoder_t;
 const qm_lora_profile_t *qm_lora_profile(unsigned index);
 unsigned qm_lora_profile_count(void);
 bool qm_lora_decode(qm_lora_packet_t *packet, unsigned profile);
 bool qm_lora_accept(qm_lora_view_t *view, const qm_lora_packet_t *packet);
 void qm_sdr_reset(qm_sdr_decoder_t *decoder, qm_sdr_view_t *view);
+// Configure only while the receiver is idle; ownership is enforced by the service.
+bool qm_sdr_configure(qm_sdr_view_t *view, qm_sdr_config_action_t action);
+void qm_sdr_prepare(qm_sdr_view_t *view);
+// Supply monotonic receive time before IQ delivery; samples alone omit USB gaps.
+void qm_sdr_time(qm_sdr_decoder_t *decoder, qm_sdr_view_t *view, uint32_t now_ms);
+void qm_adsb_expire(qm_sdr_view_t *view, uint32_t now_ms);
 void qm_sdr_iq(qm_sdr_decoder_t *decoder, qm_sdr_view_t *view, const uint8_t *iq, size_t bytes);
 bool qm_adsb_frame(qm_sdr_view_t *view, const uint8_t *frame, uint32_t now_ms);
 uint32_t qm_adsb_crc(const uint8_t *frame, size_t bytes);

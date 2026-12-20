@@ -47,6 +47,9 @@ typedef void (*sdr_spectrum_iq_cb_t)(const uint8_t *data,
 typedef struct {
   uint32_t center_hz, sample_rate_hz;
   bool require_r820t2;
+  // Optional requested tuner gain. Legacy callers retain the driver default.
+  bool configure_gain, manual_gain;
+  int16_t gain_tenth_db;
   sdr_spectrum_iq_cb_t on_iq;
   void *context;
 } sdr_spectrum_config_t;

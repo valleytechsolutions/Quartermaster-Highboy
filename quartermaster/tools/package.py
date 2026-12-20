@@ -74,7 +74,7 @@ def main():
     copy(ROOT/'stock-tests.log', output/'verification/native-tests.log')
     for name in ('stock-web-tests.log', 'stock-exports.log'):
         copy(ROOT/name, output/'verification'/name)
-    for name in ('VALIDATION.md', 'UPSTREAM.md', 'ALERTS.md', 'THIRD_PARTY.md'):
+    for name in ('VALIDATION.md', 'UPSTREAM.md', 'ALERTS.md', 'THIRD_PARTY.md', 'ADSB.md'):
         copy(ROOT/'docs'/name, output/'documentation'/name)
     copy(REPO/'docs/quartermaster/README.md', output/'documentation/app-guide.md')
     copy(REPO/'docs/host_link/quartermaster-commands.md', output/'documentation/companion-contract.md')
@@ -126,9 +126,12 @@ simulated: F1 success, F2 rejected keys, F3 rate limit, F4 no network, F5 invali
 reply. Enter twice confirms; Escape returns to Logs without cancelling. Enter
 during upload cancels it. Actual firmware uploads use the keys in Settings and
 an existing Wi-Fi station connection; live provider acceptance is unverified.
-Radio opens separate LoRa and RTL-SDR cards. Enter starts/stops; Up changes the
-idle preset/mode, Down browses LoRa history or changes the idle SDR frequency.
-During ADS-B, Down pages aircraft. Escape returns to Radio/Home and keeps capture,
+Radio opens separate LoRa and RTL-SDR cards. Enter starts/stops. LoRa Up changes
+the idle preset; Down browses packet history. SDR Up opens its controls: Up/Down
+select Mode, Frequency, Tuning step or Requested gain; Enter changes it. On
+Frequency, Left/Right tunes and Enter selects the next preset. Stop only SDR to
+edit. Back returns to the receiver. During ADS-B, Down pages aircraft with
+fresh latitude/longitude, barometric altitude and position age. Escape returns to Radio/Home and keeps capture,
 alerts and receivers running. F6 simulates USB disconnection; F7 a LoRa error.
 Enter retries. Radio input and uploads are synthetic on the desktop; the simulator
 never scans the computer's radios.

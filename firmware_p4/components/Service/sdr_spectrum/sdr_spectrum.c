@@ -255,6 +255,14 @@ static void worker(void *unused) {
   result = esp_rtl_sdr_set_bias_tee(radio, false);
   if (result != ESP_OK)
     goto cleanup;
+  if (s_config.configure_gain) {
+    stage("Tuner gain request");
+    result = s_config.manual_gain
+                 ? esp_rtl_sdr_set_tuner_gain(radio, s_config.gain_tenth_db)
+                 : esp_rtl_sdr_set_tuner_gain_mode(radio, ESP_RTL_SDR_GAIN_MODE_AUTO);
+    if (result != ESP_OK)
+      goto cleanup;
+  }
   ESP_LOGI(TAG,
            "Receiving at %lu Hz; %lu samples/s; bias-T OFF",
            (unsigned long)s_config.center_hz,
@@ -379,7 +387,8 @@ esp_err_t
 sdr_spectrum_start_config(void *owner, const sdr_spectrum_config_t *config, uint32_t *out_session) {
   if (owner == NULL || out_session == NULL || config == NULL || config->center_hz < 24000000U ||
       config->center_hz > 1700000000U ||
-      (config->sample_rate_hz != SDR_SPECTRUM_RATE_HZ && config->sample_rate_hz != 2000000U))
+      (config->sample_rate_hz != SDR_SPECTRUM_RATE_HZ && config->sample_rate_hz != 2000000U) ||
+      (config->configure_gain && (config->gain_tenth_db < 0 || config->gain_tenth_db > 496)))
     return ESP_ERR_INVALID_ARG;
   *out_session = 0;
   portENTER_CRITICAL(&s_lock);

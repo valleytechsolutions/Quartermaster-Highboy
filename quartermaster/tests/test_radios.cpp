@@ -23,7 +23,74 @@ static unsigned raised;
 static bool alert(const qm_alert_t *,void *) { raised++; return true; }
 static qm_core_t core;
 static void observe(qm_observation_t &o,uint32_t when) { o.received_ms=when; assert(qm_core_observe(&core,&o)); }
+
+static void seal(uint8_t *frame) {
+  frame[11]=frame[12]=frame[13]=0;
+  uint32_t parity=qm_adsb_crc(frame,14);
+  frame[11]=(uint8_t)(parity>>16);frame[12]=(uint8_t)(parity>>8);frame[13]=(uint8_t)parity;
+  assert(qm_adsb_crc(frame,14)==0);
+}
+static void encoded_position(uint8_t *frame, double lat, double lon, unsigned parity, int zones) {
+  memset(frame,0,14);frame[0]=0x8d;frame[1]=1;frame[4]=11<<3;
+  double lat_zone=360.0/(60-parity),lon_zone=360.0/(zones-(int)parity>0?zones-(int)parity:1);
+  uint32_t y=(uint32_t)floor(131072.0*(lat/lat_zone-floor(lat/lat_zone))+0.5)&0x1ffff;
+  uint32_t x=(uint32_t)floor(131072.0*(lon/lon_zone-floor(lon/lon_zone))+0.5)&0x1ffff;
+  frame[6]=(uint8_t)((parity<<2)|(y>>15));frame[7]=(uint8_t)(y>>7);frame[8]=(uint8_t)((y<<1)|(x>>16));
+  frame[9]=(uint8_t)(x>>8);frame[10]=(uint8_t)x;seal(frame);
+}
+static void positions_and_controls() {
+  // Published reference pair: Junzi Sun, The 1090 MHz Riddle, airborne position.
+  const uint8_t even[]={0x8d,0x40,0x62,0x1d,0x58,0xc3,0x82,0xd6,0x90,0xc8,0xac,0x28,0x63,0xa7};
+  const uint8_t odd[]={0x8d,0x40,0x62,0x1d,0x58,0xc3,0x86,0x43,0x5c,0xc4,0x12,0x69,0x2a,0xd6};
+  qm_sdr_view_t view={};qm_sdr_decoder_t decoder={};
+  assert(qm_adsb_frame(&view,odd,1000));assert(!view.aircraft[0].has_position);
+  assert(qm_adsb_frame(&view,even,3000));auto &a=view.aircraft[0];
+  assert(a.has_position&&fabs(a.latitude-52.2572021484375)<1e-7&&fabs(a.longitude-3.91937255859375)<1e-7);
+  assert(a.altitude_ft==38000&&a.position_ms==3000);
+  qm_adsb_expire(&view,18000);assert(a.has_position);
+  qm_adsb_expire(&view,18001);assert(!a.has_position);
+  assert(qm_adsb_frame(&view,even,19000));assert(!a.has_position);
+  assert(qm_adsb_frame(&view,odd,20000));assert(a.has_position&&fabs(a.latitude-52.26578017412606)<1e-7&&fabs(a.longitude-3.93891252790179)<1e-7);
+  qm_sdr_reset(&decoder,&view);qm_adsb_frame(&view,even,10);qm_adsb_frame(&view,odd,10011);assert(!a.has_position);
+  qm_sdr_reset(&decoder,&view);qm_adsb_frame(&view,odd,UINT32_MAX-100);qm_adsb_frame(&view,even,100);assert(a.has_position);
+  qm_adsb_expire(&view,15101);assert(!a.has_position);
+  uint8_t changed[14];memcpy(changed,odd,14);changed[3]++;seal(changed);
+  qm_sdr_reset(&decoder,&view);qm_adsb_frame(&view,even,1);qm_adsb_frame(&view,changed,2);assert(view.aircraft_count==2&&!a.has_position&&!view.aircraft[1].has_position);
+  memcpy(changed,odd,14);changed[4]=20<<3;seal(changed);
+  qm_sdr_reset(&decoder,&view);qm_adsb_frame(&view,even,1);qm_adsb_frame(&view,changed,2);assert(!a.has_position&&!a.has_altitude);
+  qm_adsb_frame(&view,odd,3);assert(a.has_position);
+  changed[4]=5<<3;seal(changed);qm_adsb_frame(&view,changed,4);assert(!a.has_position&&!a.has_altitude);
+  qm_adsb_frame(&view,even,5);assert(!a.has_position);
+  // Independent forward-encoded fixtures exercise hemispheres, date line, equator and poles.
+  const double locations[][3]={{-33.85,151.2,49},{0,179.999,59},{0,-179.999,59},{87.1,45,1},{-87.1,-45,1},{45,-73,42}};
+  for(const auto &location:locations){
+    qm_sdr_reset(&decoder,&view);uint8_t e[14],o[14];
+    encoded_position(e,location[0],location[1],0,(int)location[2]);encoded_position(o,location[0],location[1],1,(int)location[2]);
+    qm_adsb_frame(&view,e,100);qm_adsb_frame(&view,o,200);
+    assert(a.has_position&&fabs(a.latitude-location[0])<0.0001&&fabs(a.longitude-location[1])<0.003);
+  }
+  // Crossing an NL boundary cannot produce a globally unambiguous pair.
+  uint8_t e[14],o[14];encoded_position(e,10.47049,10,0,58);encoded_position(o,10.47040,10,1,59);
+  qm_sdr_reset(&decoder,&view);qm_adsb_frame(&view,e,1);qm_adsb_frame(&view,o,2);assert(!a.has_position);
+  // Replacing the least-recent aircraft must also discard its CPR cache.
+  qm_sdr_reset(&decoder,&view);qm_adsb_frame(&view,even,1);
+  for(unsigned i=1;i<=16;i++){memcpy(changed,odd,14);changed[3]=(uint8_t)i;seal(changed);qm_adsb_frame(&view,changed,10+i);}
+  assert(view.aircraft_count==16&&!a.has_position);
+  qm_sdr_reset(&decoder,&view);qm_sdr_prepare(&view);assert(view.tune_step_hz==100000);
+  qm_sdr_configure(&view,QM_SDR_CONFIG_UP);assert(view.frequency_hz==100200000);
+  qm_sdr_configure(&view,QM_SDR_CONFIG_MODE);assert(view.frequency_hz==1090000000&&view.sample_rate==2000000);
+  assert(!qm_sdr_configure(&view,QM_SDR_CONFIG_DOWN));qm_sdr_configure(&view,QM_SDR_CONFIG_MODE);assert(view.frequency_hz==100200000);
+  view.frequency_hz=QM_SDR_MIN_HZ;qm_sdr_configure(&view,QM_SDR_CONFIG_DOWN);assert(view.frequency_hz==QM_SDR_MIN_HZ);
+  view.frequency_hz=QM_SDR_MAX_HZ;qm_sdr_configure(&view,QM_SDR_CONFIG_UP);assert(view.frequency_hz==QM_SDR_MAX_HZ);
+  for(unsigned i=0;i<4;i++)qm_sdr_configure(&view,QM_SDR_CONFIG_STEP);assert(view.tune_step_hz==100000);
+  for(unsigned i=0;i<6;i++)qm_sdr_configure(&view,QM_SDR_CONFIG_GAIN);assert(view.manual_gain&&view.gain_tenth_db==496);
+  qm_sdr_prepare(&view);assert(view.manual_gain&&view.gain_tenth_db==496);
+  qm_sdr_configure(&view,QM_SDR_CONFIG_GAIN);assert(!view.manual_gain);
+  assert(!qm_sdr_configure(&view,QM_SDR_CONFIG_COUNT));
+}
+
 int main() {
+  positions_and_controls();
   qm_config_t config; qm_config_defaults(&config);
   assert(config.categories&(1UL<<QM_KARR_CATEGORY)); assert(config.repeat_after_s==900);
   qm_core_init(&core,&config); core.alert=alert; qm_core_start(&core,1);

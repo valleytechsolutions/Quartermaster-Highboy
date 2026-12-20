@@ -76,13 +76,14 @@ a complete Cardputer feature-parity claim.
 Quartermaster's LoRa/RTL-SDR pages, receiver workers, shared-session logging,
 Host Link pages/actions and embedded Companion controls are implemented. Thirteen
 native suites and fifteen Quartermaster WebUI tests pass. The native SDR worker
-also passes fourteen fault-injected lifecycle cases, including configured IQ
-pull, tuner rejection, power settling, drops and cleanup retry. GUI tests cover
+also passes seventeen fault-injected lifecycle cases, including configured IQ
+pull, tuner rejection, power settling, drops, automatic/manual gain requests,
+gain failure and cleanup retry. GUI tests cover
 receiver pages, status/error label bounds and aircraft paging. Service tests
 verify radio-event GPS association, pause and storage-write failure.
 
 The stock radio exercise passed with **70 geotagged Wi-Fi/BLE rows, 14 alerts
-and 148 radio records** in one session. Simulated USB failure/retry kept
+and at least 140 radio records** in one session. Simulated USB failure/retry kept
 observations and alerts advancing. These fixtures do not prove generic
 RTL2832U/R820T2 compatibility, LoRa interoperability, USB power stability or
 sustained 2 MS/s throughput on Highboy. IQ/SD queue loss remains visible.
@@ -92,6 +93,27 @@ Quartermaster screen remains an implementation item. The embedded adapter uses
 the common Web/BLE/USB interface, but physical transport sessions, radio
 contention and disconnect timing still require a device. A source fixture is
 not a parity claim for an untested external client.
+
+## Aircraft positions and tuning validation
+
+The portable decoder passes published even/odd CPR reference vectors in both
+arrival orders, 10-second pair expiry, 15-second position expiry, timer rollover,
+ICAO isolation, mixed altitude-family rejection, surface-frame invalidation,
+longitude-zone boundary rejection, cache eviction, southern/date-line/polar
+fixtures and CRC rejection. Tuning tests cover both bounds, four steps, preset
+selection, remembered spectrum frequency, fixed ADS-B tuning and the gain cycle.
+Native UI checks exercise the controls page and signed coordinate label bounds.
+Shared Host Link and embedded adapter tests cover new actions, position fields,
+invalid coordinates/ages and busy-owner rejection. Seventeen native SDR lifecycle
+cases include accepted gain requests and error cleanup; these mocks do not
+prove tuner register writes on a connected dongle.
+
+Six full simulator scenarios produced eight finalized sessions with 315 located
+Wi-Fi/BLE rows, 20 unlocated observations, 67 alerts, 294 radio records and 130
+aircraft positions. The radio exercise includes controls, USB failure/retry and
+continuing observations/alerts. Session timestamps and scheduler timing can
+change exact packet counts. Aircraft and receiver coordinates are separate JSON
+objects and the export validator checks their bounds independently.
 
 ## Arrival acceptance
 

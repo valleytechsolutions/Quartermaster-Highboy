@@ -41,7 +41,7 @@ JSON objects, at most 1023 bytes excluding the transport's own response header.
 | 6, after:u32 LE | List four finalized logs after this session ID; zero starts the first page |
 | 7, site:u8, id:u32 LE | Start a Companion-owned upload of the selected session |
 | 8 | Cancel the Companion-owned upload |
-| 9, action:u8 | Receiver control: 0 LoRa start, 1 LoRa stop, 2 next preset, 3 SDR start, 4 SDR stop, 5 next mode, 6 next frequency |
+| 9, action:u8 | Receiver control: 0 LoRa start, 1 LoRa stop, 2 next preset, 3 SDR start, 4 SDR stop, 5 next mode, 6 next preset, 7 tune down, 8 tune up, 9 next step, 10 next gain |
 | 10 | Cancel both Companion-owned receivers; native owners are untouched |
 
 A drive-control reply is the summary below; credential writes return page 17. Start/stop are asynchronous: success
@@ -142,11 +142,15 @@ must use the matching build; these are additions to the existing SPI v2 contract
 
 ## Receiver contract
 
-Control 9 is exactly two bytes; control 10 is exactly one. Values outside 0–6
+Control 9 is exactly two bytes; control 10 is exactly one. Values outside 0–10
 are INVALID_ARG. Control 9 replies with page 19 for actions 0–2, or page 20 for
 3–6; control 10 returns page 19. Start acknowledges an asynchronous request,
 not successful reception. Stop is idempotent when idle. Configuration changes
-require an idle receiver. An active receiver may be stopped only by its owner.
+require an idle receiver. Actions 6–8 return BUSY in ADS-B mode (fixed 1090 MHz).
+Spectrum tuning saturates at 24 and 1700 MHz, rather than wrapping. Gain cycles
+automatic then nominal 0.0/9.9/19.7/29.7/38.6/49.6 dB. Settings persist across
+receiver restarts during this firmware session; they are not saved across reboot.
+An active receiver may be stopped only by its owner.
 Start while owned (even by the same client) returns BUSY; status polling is safe.
 
 All receiver pages have `version:1`. Pages 19/20 use numeric `state` (0 off,
@@ -158,7 +162,8 @@ state may retain ownership while hardware drains. Both include `message`
 Page 19 adds `profile` (0–4), `preset`, `bandwidth_khz`, `sf`, `packets`,
 `errors`, `malformed`; count is 0–4. Page 20 adds `mode` (0 spectrum, 1 ADS-B),
 `sample_rate`, `blocks`, `crc_errors`, `messages`, `peak_dbfs`,
-`peak_offset_hz`, and `spectrum` (exactly 64 integers, 0–100); count is 0–16.
+`peak_offset_hz`, `tune_step_hz` (10000/100000/1000000/10000000),
+`manual_gain` (0/1), `gain_tenth_db` (0–496 requested nominal gain), and `spectrum` (exactly 64 integers, 0–100); count is 0–16.
 LoRa dropped means capture-queue loss; SDR dropped means IQ transport/ring loss.
 The drive summary separately counts capture-queue losses for both sources.
 
@@ -167,7 +172,13 @@ Packet/aircraft pages include numeric `present` (0/1). Present packets contain
 (1–255), signed `rssi`/`snr`, `protocol` (0 raw, 1 LoRaWAN, 2 mesh), `type`,
 `header_valid` (0/1), and `bytes` (exactly length × 2 hex characters). Present
 aircraft contain `icao` (24-bit), `callsign` (up to eight characters), `messages`,
-`has_altitude` (0/1) and `altitude_ft`. Packet headers are unauthenticated;
+`has_altitude` (0/1), `altitude_ft`, `seen_age_ms`, and `has_position` (0/1).
+When `has_position` is 1, `latitude` (−90…90), `longitude` (−180…180) and
+`position_age_ms` (0…15000) are present. Expired coordinates are omitted.
+Position is airborne global CPR from compatible even/odd pairs within 10000 ms;
+software receive time is monotonic and includes gaps in USB delivery. These
+additive version-1 fields describe the aircraft, independently of receiver GPS.
+Packet headers are unauthenticated;
 CRC-valid aircraft broadcasts do not authenticate identity. Render received
 strings as text. Histories are live bounded snapshots, not frozen paginations.
 

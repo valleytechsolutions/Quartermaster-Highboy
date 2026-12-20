@@ -469,17 +469,28 @@ bool qm_storage_radio(qm_storage_t *storage,
                  position);
   } else if (event->kind == 2) {
     const qm_aircraft_t *a = &event->aircraft;
+    char aircraft_position[160];
+    if (a->has_position && event->received_ms - a->position_ms <= QM_ADSB_POSITION_MS)
+      snprintf(aircraft_position,
+               sizeof(aircraft_position),
+               "{\"lat\":%.7f,\"lon\":%.7f,\"age_ms\":%lu,\"source\":\"airborne_cpr\"}",
+               a->latitude,
+               a->longitude,
+               (unsigned long)(event->received_ms - a->position_ms));
+    else
+      snprintf(aircraft_position, sizeof(aircraft_position), "null");
     length = snprintf(line,
                       sizeof(line),
                       "{\"v\":1,\"kind\":\"adsb\",\"received_ms\":%lu,\"icao\":\"%06lX\","
                       "\"callsign\":\"%.8s\",\"messages\":%lu,\"has_altitude\":%s,\"altitude_ft\":%"
-                      "ld,\"crc_valid\":true,\"receiver\":%s}\n",
+                      "ld,\"crc_valid\":true,\"aircraft_position\":%s,\"receiver\":%s}\n",
                       (unsigned long)event->received_ms,
                       (unsigned long)a->icao,
                       a->callsign,
                       (unsigned long)a->messages,
                       a->has_altitude ? "true" : "false",
                       (long)a->altitude_ft,
+                      aircraft_position,
                       position);
   } else
     return false;

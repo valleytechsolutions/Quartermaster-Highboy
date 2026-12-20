@@ -120,17 +120,16 @@ static void action(qm_action_t action) {
     s_core.view.lora.profile=(s_core.view.lora.profile+1)%qm_lora_profile_count();
   } else if (action==QM_ACTION_SDR) {
     s_core.view.sdr.state=s_core.view.sdr.state==QM_RECEIVER_LISTENING ? QM_RECEIVER_OFF : QM_RECEIVER_LISTENING;
-    uint32_t frequency=s_core.view.sdr.frequency_hz,rate=s_core.view.sdr.sample_rate;
-    uint8_t mode=s_core.view.sdr.mode,state=s_core.view.sdr.state;
-    qm_sdr_reset(&s_decoder,&s_core.view.sdr); s_core.view.sdr.frequency_hz=frequency;
-    s_core.view.sdr.sample_rate=rate; s_core.view.sdr.mode=mode; s_core.view.sdr.state=state;
+    uint8_t state=s_core.view.sdr.state;
+    memset(&s_decoder,0,sizeof(s_decoder));
+    if(state==QM_RECEIVER_LISTENING)qm_sdr_prepare(&s_core.view.sdr);
+    s_core.view.sdr.state=state;
     snprintf(s_core.view.sdr.message,sizeof(s_core.view.sdr.message),"Synthetic IQ / no USB receiver");
-  } else if (action==QM_ACTION_SDR_MODE && s_core.view.sdr.state!=QM_RECEIVER_LISTENING) {
-    s_core.view.sdr.mode=(s_core.view.sdr.mode+1)%2;
-    s_core.view.sdr.frequency_hz=s_core.view.sdr.mode ? 1090000000 : 100100000;
-    s_core.view.sdr.sample_rate=s_core.view.sdr.mode ? 2000000 : 1024000;
-  } else if (action==QM_ACTION_SDR_TUNE && s_core.view.sdr.state!=QM_RECEIVER_LISTENING && !s_core.view.sdr.mode) {
-    s_core.view.sdr.frequency_hz+=1000000; if (s_core.view.sdr.frequency_hz>108000000) s_core.view.sdr.frequency_hz=88000000;
+  } else if ((action==QM_ACTION_SDR_MODE||action==QM_ACTION_SDR_TUNE||
+              (action>=QM_ACTION_SDR_DOWN&&action<=QM_ACTION_SDR_GAIN))&&s_core.view.sdr.state!=QM_RECEIVER_LISTENING) {
+    qm_sdr_config_action_t setting=action==QM_ACTION_SDR_MODE?QM_SDR_CONFIG_MODE:
+      action==QM_ACTION_SDR_TUNE?QM_SDR_CONFIG_PRESET:(qm_sdr_config_action_t)(QM_SDR_CONFIG_DOWN+action-QM_ACTION_SDR_DOWN);
+    qm_sdr_configure(&s_core.view.sdr,setting);
   } else if (action == QM_ACTION_START && !s_core.view.running) {
     if (!qm_storage_open(&s_store, s_output, (uint32_t)time(NULL) ^ SDL_GetTicks())) {
       s_core.view.storage_ok = false;
@@ -208,14 +207,16 @@ static void radio_replay(uint32_t now) {
         iq[2*i]=(uint8_t)(127.5f+65*cosf(phase)); iq[2*i+1]=(uint8_t)(127.5f+65*sinf(phase));
       }
     } else {
-      static const uint8_t FRAME[2][14]={{0x8d,0x40,0x62,0x1d,0x58,0xc3,0x82,0xd6,0x90,0xc8,0xac,0x28,0x63,0xa7},
-        {0x8d,0x48,0x40,0xd6,0x20,0x2c,0xc3,0x71,0xc3,0x2c,0xe0,0x57,0x60,0x98}};
-      const uint8_t *frame=FRAME[s_radio_step%2]; bytes=640; memset(iq,127,bytes);
+      static const uint8_t FRAME[3][14]={{0x8d,0x40,0x62,0x1d,0x58,0xc3,0x82,0xd6,0x90,0xc8,0xac,0x28,0x63,0xa7},
+        {0x8d,0x48,0x40,0xd6,0x20,0x2c,0xc3,0x71,0xc3,0x2c,0xe0,0x57,0x60,0x98},
+        {0x8d,0x40,0x62,0x1d,0x58,0xc3,0x86,0x43,0x5c,0xc4,0x12,0x69,0x2a,0xd6}};
+      const uint8_t *frame=FRAME[s_radio_step%3]; bytes=640; memset(iq,127,bytes);
       const unsigned pulses[]={0,2,7,9};
       for (unsigned i=0;i<4;i++) iq[2*(32+pulses[i])]=250;
       for (unsigned i=0;i<112;i++) iq[2*(32+16+2*i+((frame[i/8]>>(7-i%8))&1 ? 0 : 1))]=250;
     }
     uint32_t before=s_core.view.sdr.messages;
+    qm_sdr_time(&s_decoder,&s_core.view.sdr,now);
     qm_sdr_iq(&s_decoder,&s_core.view.sdr,iq,bytes);
     if (s_core.view.sdr.messages!=before) {
       for (unsigned i=0;i<s_core.view.sdr.aircraft_count;i++) {
@@ -223,6 +224,7 @@ static void radio_replay(uint32_t now) {
       }
     }
   }
+  qm_adsb_expire(&s_core.view.sdr,now);
   s_radio_step++;
 }
 static void snapshot(const char *path) {
@@ -262,7 +264,7 @@ int main(int argc, char **argv) {
   }
   qm_page_t requested_view = QM_PAGE_HOME;
   if (view_name != NULL) {
-    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor", "upload"};
+    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor", "upload", "sdr-settings"};
     bool found = false;
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
       if (!strcmp(view_name, names[i])) { requested_view = (qm_page_t)i; found = true; }
@@ -292,7 +294,7 @@ int main(int argc, char **argv) {
   qm_core_init(&s_core, &config); s_core.record = qm_storage_observation;
   s_core.alert = alert; s_core.context = &s_store;
   s_core.view.radio_ok = s_core.view.ble_ok = s_core.view.storage_ok = true;
-  s_core.view.sdr.frequency_hz=100100000; s_core.view.sdr.sample_rate=1024000;
+  qm_sdr_prepare(&s_core.view.sdr);
   qm_ui_configure(NULL, stock ? 5 : 7);
   qm_ui_init(action, true);
   qm_ui_key_handler(save_key);
@@ -445,7 +447,16 @@ int main(int argc, char **argv) {
     if (radio_exercise && now>10000 && s_core.view.sdr.mode==0) {
       if (stock) qm_ui_open_page(QM_PAGE_SDR); else while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.sdr.state==QM_RECEIVER_OFF);
-      qm_ui_key(QM_KEY_UP); assert(s_core.view.sdr.mode==1);
+      qm_ui_key(QM_KEY_UP);
+      if(stock){
+        assert(qm_ui_page()==QM_PAGE_SDR_SETTINGS);
+        qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_RIGHT);assert(s_core.view.sdr.frequency_hz==100200000);
+        qm_ui_key(QM_KEY_LEFT);assert(s_core.view.sdr.frequency_hz==100100000);
+        qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);assert(s_core.view.sdr.tune_step_hz==1000000);
+        qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);assert(s_core.view.sdr.manual_gain);
+        qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);qm_ui_key(QM_KEY_BACK);
+      }
+      assert(s_core.view.sdr.mode==1);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.sdr.state==QM_RECEIVER_LISTENING);
       if (stock) qm_ui_open_page(QM_PAGE_LORA); else qm_ui_key(QM_KEY_LEFT); assert(qm_ui_page()==5);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
@@ -489,6 +500,8 @@ int main(int argc, char **argv) {
   if (shot && !shot_done) snapshot(shot);
   if (radio_exercise) {
     if(stock) assert(radio_faulted&&radio_restarted);
+    bool positioned=false;for(unsigned i=0;i<s_core.view.sdr.aircraft_count;i++)positioned|=s_core.view.sdr.aircraft[i].has_position;
+    assert(positioned);
     assert(s_core.view.sdr.messages>0 && s_core.view.sdr.aircraft_count==2 && s_core.view.lora.packets>=2);
     if (stock) qm_ui_open_page(QM_PAGE_SDR);
     else while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);

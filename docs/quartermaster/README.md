@@ -123,15 +123,27 @@ headers are displayed; raw bytes remain available in `radios.jsonl`. Header
 recognition does not authenticate senders or decrypt encrypted payloads.
 
 **RTL-SDR:** use the bottom USB-C port with the intended **RTL2832U/R820T2**.
-OK starts/stops, Up changes Spectrum/ADS-B while stopped, and Down cycles spectrum
-frequencies while stopped (100.100, 144.390, 433.920, 868.100 and 915.000 MHz).
-During ADS-B reception, Down pages the bounded 16-aircraft history, two rows at
-a time. Spectrum samples at 1.024 MS/s and shows a 64-bin relative dBFS trace,
+OK starts/stops. Up opens **SDR Controls**: Up/Down selects Mode, Frequency,
+Tuning step or Requested gain; OK changes the selected value. On Frequency,
+Left/Right tunes down/up and OK cycles presets (100.100, 144.390, 433.920,
+868.100 and 915.000 MHz). Steps are 10 kHz, 100 kHz, 1 MHz and 10 MHz within
+24–1700 MHz; ADS-B stays fixed at 1090 MHz. Switching modes remembers the last
+spectrum frequency. Gain cycles automatic, then nominal manual 0.0, 9.9, 19.7,
+29.7, 38.6 and 49.6 dB. These are requested tuner settings, not calibrated gain
+or register readback. The driver may report a gain request failure at startup.
+Stop only SDR before editing; wardriving, alerts and LoRa continue. Back returns
+to the receiver. During ADS-B reception, Down pages the bounded 16-aircraft
+history, one readable aircraft card at a time. Spectrum samples at 1.024 MS/s and shows a 64-bin relative dBFS trace,
 peak offset and IQ loss count. It is not a calibrated dBm analyzer or raw-IQ
 recorder. ADS-B samples at 2 MS/s on 1090 MHz and accepts CRC-valid DF17 frames,
-with ICAO, callsign and Q-bit altitude when present. Aircraft positions and
-other Mode S frame formats are not implemented. CRC validity is not identity
-verification. A suitable antenna and reception conditions are still necessary.
+with ICAO, callsign and Q-bit barometric altitude when present. Airborne CPR
+position decoding accepts even/odd DF17 position pairs received within ten
+seconds, from the same aircraft and altitude family. It does not need receiver
+GPS. Coordinates expire after fifteen seconds; the card then waits for a fresh
+pair. Surface position, local single-frame CPR, velocity and other Mode S frame
+formats are not implemented. CRC validity is not identity verification. A
+suitable antenna and reception conditions are still necessary. See the
+[decoder contract and reference tests](../../quartermaster/docs/ADSB.md).
 
 The native `sdr_spectrum` service owns USB, power, no-sleep and checked teardown.
 A copied receiver configuration adds an IQ consumer on the worker; the USB task
@@ -154,7 +166,10 @@ LoRa packets and throttled decoded-aircraft reports enter the drive's bounded
 queue, then its single SD writer. Receiver-time GPS history supplies the local
 receiver location; a later fix never fills an older event. ADS-B event timestamps
 are software receive times after USB buffering, not RF hardware timestamps.
-`radios.jsonl` retains unlocated events with a null receiver position. The file
+`radios.jsonl` retains unlocated events with a null `receiver` position.
+ADS-B records separately include `aircraft_position` with latitude, longitude,
+position age and `airborne_cpr` source, or null if no fresh pair is available.
+An aircraft position never substitutes for the Highboy's GPS fix. The file
 uses the existing `.part`/checked-finish lifecycle and `summary.json` counts
 radio records. Spectrum IQ is not saved. Existing Wi-Fi/BLE Drive Alerts continue;
 recognized mesh headers can produce the existing mesh evidence alert under its

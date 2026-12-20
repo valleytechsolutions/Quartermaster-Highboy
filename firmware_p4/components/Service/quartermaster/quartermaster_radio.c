@@ -55,8 +55,6 @@ static quartermaster_owner_t s_owner[QM_RADIO_COUNT];
 static atomic_bool s_stop[QM_RADIO_COUNT];
 static atomic_uint s_polled;
 static uint8_t s_lora_token, s_sdr_token;
-static const uint32_t FREQUENCIES[] = {100100000U, 144390000U, 433920000U, 868100000U, 915000000U};
-#define QM_RADIO_FREQUENCY_COUNT (sizeof(FREQUENCIES) / sizeof(FREQUENCIES[0]))
 typedef struct {
   qm_sdr_decoder_t decoder;
   qm_sdr_view_t view;
@@ -217,8 +215,9 @@ static void receive_iq(const uint8_t *data, size_t length, uint32_t drops, void 
   uint32_t before[QM_AIRCRAFT_COUNT];
   for (unsigned i = 0; i < QM_AIRCRAFT_COUNT; i++)
     before[i] = view->aircraft[i].messages;
-  qm_sdr_iq(&context->decoder, view, data, length);
   uint32_t now = millis();
+  qm_sdr_time(&context->decoder, view, now);
+  qm_sdr_iq(&context->decoder, view, data, length);
   for (unsigned i = 0; i < view->aircraft_count; i++) {
     qm_aircraft_t *aircraft = &view->aircraft[i];
     if (before[i] == aircraft->messages && context->logged_id[i] == aircraft->icao)
@@ -258,6 +257,9 @@ static void sdr_worker(void *argument) {
   sdr_spectrum_config_t config = {.center_hz = context->view.frequency_hz,
                                   .sample_rate_hz = context->view.sample_rate,
                                   .require_r820t2 = true,
+                                  .configure_gain = true,
+                                  .manual_gain = context->view.manual_gain,
+                                  .gain_tenth_db = context->view.gain_tenth_db,
                                   .on_iq = receive_iq,
                                   .context = context};
   if (cancelled(1))
@@ -325,22 +327,14 @@ esp_err_t quartermaster_radio_control(quartermaster_owner_t owner,
     return ESP_OK;
   }
   if (!s_sdr.frequency_hz) {
-    s_sdr.frequency_hz = QM_RADIO_FM_HZ;
-    s_sdr.sample_rate = QM_RADIO_SPECTRUM_RATE;
+    qm_sdr_prepare(&s_sdr);
   }
   if (!start) {
     if (control == QUARTERMASTER_LORA_PROFILE)
       s_lora.profile = (s_lora.profile + 1U) % qm_lora_profile_count();
-    else if (control == QUARTERMASTER_SDR_MODE) {
-      s_sdr.mode = !s_sdr.mode;
-      s_sdr.frequency_hz = s_sdr.mode ? QM_RADIO_ADSB_HZ : QM_RADIO_FM_HZ;
-      s_sdr.sample_rate = s_sdr.mode ? QM_RADIO_ADSB_RATE : QM_RADIO_SPECTRUM_RATE;
-    } else if (control == QUARTERMASTER_SDR_TUNE && !s_sdr.mode) {
-      unsigned index = 0;
-      while (index < QM_RADIO_FREQUENCY_COUNT && FREQUENCIES[index] != s_sdr.frequency_hz)
-        index++;
-      s_sdr.frequency_hz = FREQUENCIES[(index + 1U) % QM_RADIO_FREQUENCY_COUNT];
-    } else {
+    else if (control < QUARTERMASTER_SDR_MODE ||
+             !qm_sdr_configure(&s_sdr,
+                               (qm_sdr_config_action_t)(control - QUARTERMASTER_SDR_MODE))) {
       portEXIT_CRITICAL(&s_lock);
       return ESP_ERR_INVALID_STATE;
     }
@@ -348,12 +342,7 @@ esp_err_t quartermaster_radio_control(quartermaster_owner_t owner,
     return ESP_OK;
   }
   if (receiver) {
-    uint32_t hz = s_sdr.frequency_hz, rate = s_sdr.sample_rate;
-    uint8_t mode = s_sdr.mode;
-    memset(&s_sdr, 0, sizeof(s_sdr));
-    s_sdr.frequency_hz = hz;
-    s_sdr.sample_rate = rate;
-    s_sdr.mode = mode;
+    qm_sdr_prepare(&s_sdr);
     s_sdr.state = QM_RECEIVER_STARTING;
     s_sdr.peak_dbfs = -120;
     snprintf(s_sdr.message, sizeof(s_sdr.message), "Starting USB receiver...");
@@ -401,9 +390,9 @@ void quartermaster_radio_snapshot(qm_snapshot_t *out) {
   out->sdr = s_sdr;
   portEXIT_CRITICAL(&s_lock);
   if (!out->sdr.frequency_hz) {
-    out->sdr.frequency_hz = QM_RADIO_FM_HZ;
-    out->sdr.sample_rate = QM_RADIO_SPECTRUM_RATE;
+    qm_sdr_prepare(&out->sdr);
   }
+  qm_adsb_expire(&out->sdr, millis());
 }
 quartermaster_owner_t quartermaster_radio_owner(bool sdr) {
   portENTER_CRITICAL(&s_lock);

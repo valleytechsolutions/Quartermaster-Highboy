@@ -27,6 +27,10 @@ typedef enum {
   QUARTERMASTER_SDR_STOP,
   QUARTERMASTER_SDR_MODE,
   QUARTERMASTER_SDR_TUNE,
+  QUARTERMASTER_SDR_DOWN,
+  QUARTERMASTER_SDR_UP,
+  QUARTERMASTER_SDR_STEP,
+  QUARTERMASTER_SDR_GAIN,
   QUARTERMASTER_RADIO_CONTROL_COUNT
 } quartermaster_radio_control_t;
 esp_err_t quartermaster_radio_control(quartermaster_owner_t owner,

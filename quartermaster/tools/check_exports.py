@@ -23,7 +23,7 @@ def main():
     root = Path(sys.argv[1])
     sessions = [p for p in root.rglob('wigle.csv') if p.parent.name != 'test-sessions']
     assert sessions, 'No finalized sessions found'
-    located = unlocated = alerts = radios = 0
+    located = unlocated = alerts = radios = positions = 0
     for path in sessions:
         with path.open(encoding='utf-8', newline='') as stream:
             assert stream.readline().startswith('WigleWifi-1.6,')
@@ -51,11 +51,17 @@ def main():
                 if item['kind']=='lora':
                     assert 0<len(bytes.fromhex(item['payload_hex']))<=255
                     assert not item['authenticated']
-                else: assert item['crc_valid'] and len(item['icao'])==6
+                else:
+                    assert item['crc_valid'] and len(item['icao'])==6
+                    position=item['aircraft_position']
+                    if position is not None:
+                        assert -90<=position['lat']<=90 and -180<=position['lon']<=180
+                        assert 0<=position['age_ms']<=15000 and position['source']=='airborne_cpr'
+                        positions+=1
                 if item['receiver'] is not None:
                     assert -90<=item['receiver']['lat']<=90 and -180<=item['receiver']['lon']<=180
                 radios+=1
-    print(f'PASS: {len(sessions)} sessions; {located} geotagged rows, {unlocated} unlocated observations, {alerts} alert records, {radios} radio records')
+    print(f'PASS: {len(sessions)} sessions; {located} geotagged rows, {unlocated} unlocated observations, {alerts} alert records, {radios} radio records, {positions} aircraft positions')
 
 if __name__ == '__main__':
     main()
