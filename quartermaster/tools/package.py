@@ -157,6 +157,11 @@ The stock app includes receive-only SX1262 LoRa, RTL2832U/R820T2 spectrum and
 power and stop/disconnect cleanup are implemented; actual RF reception and
 sustained coexistence still require the Highboy. USB Companion and USB SDR cannot
 share the same port. Use native controls for both C5 survey receivers plus SDR.
+Settings includes Follow system, Dark, Light, BWM and WDGWars. Node includes
+the original JCMK and Biscuit Shop logos. Native JCMK node mode reserves the C5
+and requires stopping the local drive; its simulator counterpart is synthetic.
+Biscuit Ultra/Pro node operation is not implemented: the entry explicitly shows
+compatibility pending. Read documentation/THEMES-NODES.md for exact limits.
 External Companion client UI and real Web/BLE/USB acceptance also remain open.
 """,encoding='utf-8')
     for path in (output/'manifest.json',output/'quartermaster-highboy-source.zip',output/'rtl-sdr-managed-source.zip'):
