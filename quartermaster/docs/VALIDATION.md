@@ -17,7 +17,7 @@ along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 # Stock-app validation and arrival acceptance
 
-Software checks were run on Windows on 2026-12-19 against the native app based
+Software checks were run on Windows on 2026-12-20 against the native app based
 on official `dev` commit `f2848e37b1502b3c82f28ba5e9e6530bc37bea61`.
 No Highboy was connected and neither processor was flashed. Host mocks and
 successful compilation do not establish physical receiver, GPS or SD behavior.
@@ -25,11 +25,11 @@ successful compilation do not establish physical receiver, GPS or SD behavior.
 | Check | Observed result |
 | --- | --- |
 | Stock P4 / C5 | Both ESP-IDF v6.1 applications compiled and linked in the normal firmware projects, including application, bootloader, partition table and assets |
-| Native test suites | Thirteen passed (including the production receiver worker): upload reply/logbook, production C5 HTTP worker, production P4 upload worker, recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler, home navigation/credential UI, NVS credential adapter |
+| Native test suites | Sixteen passed, including the node codec and production P4/C5 node workers, production receiver worker, upload reply/logbook, production C5 HTTP worker, production P4 upload worker, recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler, home navigation/credential UI and NVS preferences |
 | Service lifecycle | Copied capture/GPS hints; BLE byte order and stale callbacks; pause/resume; Quiet; foreign radio ownership; allocation, SD, capture and write failures; disconnect/lease expiry; delayed BLE shutdown before resource release |
 | Native UI | Portrait entry from either orientation and restoration; boot replay; eight-selection home navigation during recording; masked key edit/save/remove/cancel; theme changes; save/cancel; wait for cleanup; foreign owner; screen allocation failure; idempotent stop |
 | Host Link | Real cJSON handler serialization, summary/alert/device paging, control mapping, invalid requests, bounded output, busy ownership and allocation failures |
-| Companion adapter | Fifteen Node tests passed (including receiver validation/routing/ownership): saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
+| Companion adapter | Seventeen Node.js tests passed, including theme/node contracts and live theme switching, receiver validation/routing/ownership, saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
 | Static compiler evidence | Six build-evidence unit tests passed, including Windows compile-database paths; runtime heap/stack measurements remain pending |
 | Simulator control exercise | All eight home selections while recording, alerts during navigation, key edit/remove/cancel, Start, Quiet, pause/resume, save confirmation/cancel, idle baud change and a second session passed |
 | Independent file validation | Home exercise: 50 located rows and ten alerts. Control exercise across two sessions: 30 located rows and six alerts. GPS-loss session: 20 unlocated observations, zero located rows and four alerts. No stock-profile radio records or credential values were exported |
@@ -70,12 +70,13 @@ receipt contract; an independently verified public server schema was unavailable
 The existing platform TLS time-validation limitation is documented in the app guide.
 
 Separate online key validation, historical statistics, standalone Recon and
-external-node management remain unimplemented. Presence of a home card is not
+managing a fleet of external nodes from Highboy remain unimplemented. Highboy's
+JCMK satellite mode is implemented; Biscuit satellite mode is not. Presence of a home card is not
 a complete Cardputer feature-parity claim.
 
 Quartermaster's LoRa/RTL-SDR pages, receiver workers, shared-session logging,
-Host Link pages/actions and embedded Companion controls are implemented. Thirteen
-native suites and fifteen Quartermaster WebUI tests pass. The native SDR worker
+Host Link pages/actions and embedded Companion controls are implemented. Sixteen
+native suites and seventeen Quartermaster WebUI tests pass. The native SDR worker
 also passes seventeen fault-injected lifecycle cases, including configured IQ
 pull, tuner rejection, power settling, drops, automatic/manual gain requests,
 gain failure and cleanup retry. GUI tests cover

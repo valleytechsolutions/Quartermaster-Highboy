@@ -130,7 +130,11 @@ cleanup:
     s_view = view;
   if (error != ESP_OK) {
     s_view.state = QM_NODE_ERROR;
-    snprintf(s_view.message, sizeof(s_view.message), "Stop drive / Wi-Fi before node mode");
+    const char *message = error == ESP_ERR_NOT_SUPPORTED   ? "C5 node firmware unavailable"
+                          : error == ESP_ERR_INVALID_STATE ? "Stop drive / Wi-Fi before node mode"
+                          : error == ESP_ERR_TIMEOUT       ? "C5 did not respond / node stopped"
+                                                           : "Node service failed / retry start";
+    snprintf(s_view.message, sizeof(s_view.message), "%s", message);
   }
   s_view.active = 0;
   portEXIT_CRITICAL(&s_lock);
