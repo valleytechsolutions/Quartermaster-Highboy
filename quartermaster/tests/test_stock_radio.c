@@ -55,7 +55,7 @@ esp_err_t sx1262_get_stats(sx1262_stats_t *s){memset(s,0,sizeof(*s));return ESP_
 esp_err_t sx1262_get_packet(sx1262_packet_t *p){if(packet_sent)return ESP_ERR_NOT_FOUND;packet_sent=true;*p=(sx1262_packet_t){.len=1,.buf={42},.rssi_pkt_dbm=-75,.snr_pkt_db=7};return ESP_OK;}
 bool quartermaster_service_radio_event(const qm_radio_event_t *e){assert(e->kind==1||e->kind==2);if(e->kind==1)assert(e->lora.length==1&&e->lora.bytes[0]==42);events++;return true;}
 esp_err_t sdr_spectrum_start_config(void *owner,const sdr_spectrum_config_t *config,uint32_t *id){assert(owner==&s_sdr_token&&config->require_r820t2&&config->on_iq);starts++;if(failure==8)return ESP_ERR_INVALID_STATE;receiver=*config;*id=9;return ESP_OK;}
-esp_err_t sdr_spectrum_poll(void *owner,uint32_t id,sdr_spectrum_frame_t *f){assert(owner==&s_sdr_token&&id==9);*f=(sdr_spectrum_frame_t){.state=failure==9?SDR_SPECTRUM_ERROR:SDR_SPECTRUM_RECEIVING,.error=failure==9?ESP_FAIL:ESP_OK};return ESP_OK;}
+esp_err_t sdr_spectrum_poll(void *owner,uint32_t id,sdr_spectrum_frame_t *f){assert(owner==&s_sdr_token&&id==9);if(failure==10)return ESP_ERR_INVALID_STATE;*f=(sdr_spectrum_frame_t){.state=failure==9?SDR_SPECTRUM_ERROR:SDR_SPECTRUM_RECEIVING,.error=failure==9?ESP_FAIL:ESP_OK};return ESP_OK;}
 esp_err_t sdr_spectrum_stop(void *owner,uint32_t id){assert(owner==&s_sdr_token&&id==9);assert(quartermaster_radio_owner(true)!=QUARTERMASTER_OWNER_COUNT);stops++;return stops==1?ESP_ERR_TIMEOUT:ESP_OK;}
 esp_err_t sdr_spectrum_diagnostics(void *owner,uint32_t id,char *out,uint32_t capacity){(void)owner;(void)id;snprintf(out,capacity,"USB disconnected");return ESP_OK;}
 void vTaskDelay(uint32_t ms){now_ms+=ms;delays++;assert(delays<15);if(delays>=2){quartermaster_radio_cancel(QUARTERMASTER_OWNER_NATIVE);quartermaster_radio_cancel(QUARTERMASTER_OWNER_COMPANION);}}
@@ -66,15 +66,16 @@ int main(void){
   assert(quartermaster_radio_control(QUARTERMASTER_OWNER_COMPANION,QUARTERMASTER_LORA_STOP)==ESP_ERR_INVALID_STATE);
   assert(quartermaster_radio_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_LORA_PROFILE)==ESP_ERR_INVALID_STATE);
   tasks[0](NULL);assert(!leases&&quartermaster_radio_owner(false)==QUARTERMASTER_OWNER_COUNT);
-  assert(releases==(i!=1&&i!=2));if(!i||i==7)assert(events==1&&s_lora.packets==1);if(i==7)assert(deinits==2);
+  assert(releases==(i!=1&&i!=2));if(i==1)assert(strstr(s_lora.message,"power lease"));if(!i||i==7)assert(events==1&&s_lora.packets==1);if(i==7)assert(deinits==2);
  }
- for(int i=0;i<4;i++){
-  reset();failure=i==1?8:i==2?9:0;allocation_fail=i==3;
+ for(int i=0;i<5;i++){
+  reset();failure=i==1?8:i==2?9:i==4?10:0;allocation_fail=i==3;
   assert(quartermaster_radio_control(QUARTERMASTER_OWNER_COMPANION,QUARTERMASTER_SDR_START)==ESP_OK);
   assert(quartermaster_radio_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_SDR_STOP)==ESP_ERR_INVALID_STATE);
   tasks[1](NULL);assert(quartermaster_radio_owner(true)==QUARTERMASTER_OWNER_COUNT);
-  if(i==0||i==2)assert(stops==2);else assert(stops==0);
+  if(i==0||i==2||i==4)assert(stops==2);else assert(stops==0);
   if(i==2)assert(s_sdr.state==QM_RECEIVER_ERROR&&strstr(s_sdr.message,"disconnected"));
+  if(i==4)assert(s_sdr.state==QM_RECEIVER_ERROR&&strstr(s_sdr.message,"status unavailable"));
  }
  reset();task_fail=true;assert(quartermaster_radio_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_LORA_START)==ESP_ERR_NO_MEM);assert(!s_active[0]);
  task_fail=false;assert(quartermaster_radio_control(QUARTERMASTER_OWNER_COMPANION,QUARTERMASTER_LORA_START)==ESP_OK);

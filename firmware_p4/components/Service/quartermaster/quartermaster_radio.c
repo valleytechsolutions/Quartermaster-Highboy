@@ -105,8 +105,10 @@ static void lora_worker(void *argument) {
   portEXIT_CRITICAL(&s_lock);
   bool awake = false, reserved = false, hal = false;
   esp_err_t error = power_manager_no_sleep_acquire();
-  if (error != ESP_OK)
+  if (error != ESP_OK) {
+    snprintf(view.message, sizeof(view.message), "LoRa power lease unavailable");
     goto cleanup;
+  }
   awake = true;
   error = lora_session_radio_reserve(&s_lora_token);
   if (error != ESP_OK) {
@@ -268,8 +270,10 @@ static void sdr_worker(void *argument) {
   while (!cancelled(1)) {
     sdr_spectrum_frame_t frame;
     error = sdr_spectrum_poll(&s_sdr_token, session, &frame);
-    if (error != ESP_OK)
+    if (error != ESP_OK) {
+      sdr_status(QM_RECEIVER_ERROR, "Receiver status unavailable");
       break;
+    }
     if (frame.state == SDR_SPECTRUM_ERROR) {
       char stage[40], message[64];
       sdr_spectrum_diagnostics(&s_sdr_token, session, stage, sizeof(stage));
