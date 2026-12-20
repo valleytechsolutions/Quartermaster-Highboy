@@ -15,6 +15,7 @@
 
 #include "qm_test_ui_hal.h"
 #include "quartermaster_service.h"
+#include "quartermaster_upload.h"
 #include "qm_ui.h"
 #include <assert.h>
 #include <stdio.h>
@@ -59,6 +60,12 @@ bool quartermaster_service_active(void){return active;}
 quartermaster_owner_t quartermaster_service_owner(void){return owner;}
 static void press(input_button_t button){input_event_t event={.action=INPUT_ACTION_PRESS,.button=button};assert(handler);handler(&event,NULL);refresh(NULL);}
 static void destroy(void){quartermaster_ui_stop();if(s_screen!=NULL){lv_obj_t *blank=lv_obj_create(NULL);lv_screen_load(blank);lv_obj_delete(s_screen);}navigation=SCREEN_NONE;}
+static qm_upload_view_t upload_view;
+void quartermaster_upload_snapshot(qm_upload_view_t *out){*out=upload_view;}
+void quartermaster_upload_keepalive(void){}
+esp_err_t quartermaster_upload_list(quartermaster_owner_t owner,uint32_t after){upload_view.owner=owner;upload_view.cursor=after;return ESP_OK;}
+esp_err_t quartermaster_upload_start(quartermaster_owner_t owner,uint32_t id,qm_site_t site){upload_view.owner=owner;upload_view.file_id=id;upload_view.site=site;return ESP_OK;}
+esp_err_t quartermaster_upload_cancel(quartermaster_owner_t owner){(void)owner;upload_view.busy=false;return ESP_OK;}
 int main(void){
  lv_init();display=lv_display_create(320,240);landscape=true;
  current_theme=(ui_theme_t){.screen_base=lv_color_hex(0x080808),.bg_secondary=lv_color_hex(0x191814),.text_main=lv_color_hex(0xf7edce),.text_secondary=lv_color_hex(0xb6b3a9),.border_inactive=lv_color_hex(0x4b4030),.accent=lv_color_hex(0xf5b301)};

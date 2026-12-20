@@ -41,7 +41,7 @@ treatment. The compact header and alert footer stay visible during navigation.
 | --- | --- |
 | Wardrive | Start, pause/resume and save; Left/Right cycles drive, devices and GPS views |
 | Recon | Drive Alerts, received evidence and stable recent history; standalone Recon is not implemented |
-| Logs | Current/last-session result and storage location; use stock Storage after saving to browse older files |
+| Logs | Browse completed GPS-located sessions; choose WiGLE, WDGWars or Wardrift; upload with progress, errors and cancellation |
 | Radio | Explains that Quartermaster LoRa/RTL-SDR integration is pending and stock apps are separate |
 | Hardware | GPS fix, coordinates, quality and errors; the shared header shows receiver availability |
 | Settings | Keys, GPS baud, alert sound/Quiet and upload availability |
@@ -84,8 +84,9 @@ It receives copied records through a bounded queue; it does not replace the
 stock radio bridge or take over radios held by another app. BLE advertisements
 use a stock `spi_session` and are validated, copied and converted from NimBLE
 address order before classification. BLE busy/unavailable remains visible while
-Wi-Fi recording can continue. No association, transmission or packet injection
-is added by Quartermaster.
+Wi-Fi recording can continue. Survey scans remain passive. Explicit uploads transmit the selected saved CSV
+through an existing stock station connection; Quartermaster does not join
+discovered networks or inject packets.
 
 The shared classifier retains the Quartermaster 1.5.9 AP/BLE reference,
 `e294de051a24bdd1b1630ee45eab9400db7c3398`, including vendor-prefix rules,
@@ -142,8 +143,8 @@ Values are limited to 256 visible ASCII characters; WiGLE API Name cannot contai
 a colon. A failed save stays visible and does not report success.
 
 Credentials are stored in the P4 `qm_keys` NVS namespace, separate from microSD
-sessions and exports. No getter returns secret values; status/Companion replies
-contain only set/unset flags. Temporary native buffers are cleared after use.
+sessions and exports. Only the internal uploader reads the required secret
+values; status/Companion replies contain only set/unset flags. Temporary native buffers are cleared after use.
 Protection at rest follows the existing firmware's NVS/flash configuration; this
 feature does not enable flash encryption. Treat firmware/NVS backups as private.
 
@@ -152,15 +153,81 @@ removal through the existing authenticated Host Link contract. Prefer the device
 editor or USB for entry: Host Link authentication does not encrypt Web/BLE
 payloads. No keys are sent to an external service by these controls.
 
-**Actual service uploads and online key testing are not implemented yet.** The
-stock C5 HTTP bridge only downloads; a bounded HTTPS upload sender and service
-receipt handling remain necessary. Logs and Settings explicitly show this limit.
-Saving keys does not mark any log uploaded, schedule a transfer or validate a key
-with WiGLE, WDGWars or Wardrift.
+Saving keys does not contact a provider or schedule a transfer. An explicit
+upload from Logs uses those credentials; rejection is shown on the upload screen.
+There is no separate online key-validation request.
+
+## Logs → Upload
+
+1. Connect Highboy to the Internet using its stock Wi-Fi station settings before
+   opening Quartermaster. Set the desired keys in **Settings → Keys**.
+2. Save at least one drive with valid GPS-located observations. Start another
+   drive if desired; the finished log remains available while it records.
+3. Open **Logs**. Up/Down selects one of four saved sessions; Left returns to the
+   first page and Right loads the next page. Each row shows a session ID, UTC file
+   modification time and size. Only finalized, readable WiGLE CSV files with a
+   successful summary and located rows are eligible; active `.part` files are
+   excluded. Pagination is by stable session ID, not newest-first date.
+4. OK opens the upload screen. Left/Right selects a provider. Press OK to review
+   the destination and OK again to send. The screen shows connecting, bytes sent,
+   percentage, awaiting receipt, acceptance or a readable error with HTTP status.
+5. Back returns to Logs without cancelling. OK during an active upload cancels
+   that upload. Navigation, capture and alerts remain independent. Leaving the
+   app requests cancellation of its owned upload and save/stop of its owned drive.
+
+One file is sent to one provider per explicit request. There is no automatic
+retry, background queue, delete-after-upload or automatic deduplication skip.
+**Accepted** means the service acknowledged receipt, not that leaderboard/map
+processing has completed. An unknown receipt after a connection failure must be
+checked at the provider before retrying. Cancellation cannot retract a request
+already received by the server. Successful receipts are appended to
+`upload-<site>.jsonl` in the session folder; original logs are retained. A receipt
+save failure stays visible even if the provider accepted the file.
+
+The P4 file worker and C5 network worker run below capture/UI tasks. They stream
+224-byte chunks through short SPI requests; TLS never runs in the SPI dispatcher.
+The recorder and uploader share a counted SD lease, so stopping either one does
+not permit MSC/remount while the other still uses the card. Source files are
+revalidated when opened. Allocation, missing credentials, SD failure, busy
+ownership, authentication failure, rate limits, oversized files and invalid
+replies are explicit errors. Temporary credential buffers are cleared.
+
+Quartermaster opts into passive background scans on an existing STA/APSTA radio,
+preserving its mode and connection. Band mismatch and a Companion AP lease remain
+busy errors. The ordinary stock Wardrive path retains its previous behavior.
+Scanning and TLS share the C5 radio: real scan cadence, upload throughput, heap
+and alert latency under load remain hardware acceptance items.
+
+| Provider | Request and receipt contract |
+| --- | --- |
+| WiGLE | HTTPS Basic API Name:Token; multipart `file` to `/api/v2/file/upload`; JSON `success:true` at HTTP 200 |
+| WDGWars | `X-API-Key`; multipart `file` to `/api/upload-csv`; HTTP 200/201/202 with `ok:true`, `success:true` or a job ID |
+| Wardrift | `X-API-Key`, `X-File-Name`, raw `text/csv` to `/v1/ingest/signals`; HTTP 200 with explicit acceptance/positive item count, or a duplicate receipt |
+
+WiGLE/WDGWars have a conservative 40 MiB client limit; Wardrift has a 10 MiB
+limit. The overall transfer deadline is ten minutes, with a 30-second peer lease
+and five-second socket-operation timeout. Bounded JSON responses reject HTML,
+truncation, excessive nesting, duplicate top-level keys and contradictory failure
+flags. Raw response bodies and credentials are not shown or logged.
+
+Endpoints are fixed HTTPS origins, with the existing ESP-IDF certificate bundle
+and hostname checks, no redirects and no insecure fallback. The existing C5
+profile has `CONFIG_MBEDTLS_HAVE_TIME_DATE` disabled because it lacks synchronized
+wall-clock time; this change preserves that platform policy and does not claim
+certificate date validation. Device-clock synchronization and a platform-wide
+TLS date-policy change are outside this upload implementation.
+
+Request references: [WiGLE Android client](https://github.com/wiglenet/wigle-wifi-wardriving),
+[WDGWars API guide](https://www.wdgwars.pl/press), and the existing Quartermaster
+Wardrift uploader. Wardrift's public server schema could not be independently
+confirmed; its adapter and receipt fixtures follow the current Quartermaster
+contract. No real credentials or records were sent to any provider during tests.
+Live-service acceptance remains required for all three providers.
 
 The simulator exercises the same masked editor and validation, but only keeps
 configured/unconfigured flags for that run; it does not persist credentials or
-contact upload sites. Use synthetic keys when testing. Keyboard typing, Ctrl+V,
+contact upload sites. It reads real local fixture CSVs and simulates responses
+through the same receipt parser. Use synthetic keys when testing. Keyboard typing, Ctrl+V,
 Backspace and Ctrl+Enter (Save) supplement the device-style arrow controls.
 
 ## Companion
@@ -203,7 +270,9 @@ services. They do not use the old preview's charge-disabled power policy.
 
 The [simulator guide](../../quartermaster/README.md) builds the same portable
 recorder, classifier and renderer. `--stock` selects the stock home menu and destinations. `--home-exercise`
-checks recording and alerts across navigation plus key entry/removal. Native launcher/resource behavior is separately exercised with
+checks recording and alerts across navigation plus key entry/removal.
+`--upload-exercise` covers all three simulated providers, error paths and
+cancellation while a second drive continues recording. Native launcher/resource behavior is separately exercised with
 the real lifecycle wrapper and service under hardware mocks; the simulator is
 not a complete TentacleOS emulator.
 

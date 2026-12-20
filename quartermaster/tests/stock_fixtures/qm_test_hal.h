@@ -38,6 +38,7 @@ typedef int portMUX_TYPE;
 #define pdPASS 1
 #define pdMS_TO_TICKS(x) (x)
 #define SYS_PRIO_BACKGROUND 3
+#define SYS_PRIO_BACKGROUND_LO 2
 #define SYS_CORE_RADIO 0
 #define RES_WIFI 0
 #define RES_BLE 1

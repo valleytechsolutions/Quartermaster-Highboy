@@ -92,6 +92,8 @@ idf_component_register(SRCS
   "frequency_analyzer/frequency_analyzer_plan.c"
   "quartermaster/quartermaster_service.c"
   "quartermaster/quartermaster_preferences.c"
+  "quartermaster/quartermaster_upload.c"
+  "../../../common/quartermaster/qm_logbook.c"
   "wardrive/wardrive.c"
   "wardrive/wardrive_gps.c"
   "imu/imu_motion.c"

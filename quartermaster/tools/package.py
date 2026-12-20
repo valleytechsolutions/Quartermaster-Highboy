@@ -52,7 +52,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for name in ('quartermaster_highboy_sim.exe', 'SDL2.dll'):
         copy(ROOT/'sim/build'/name, output/'simulator'/name)
-    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui')
+    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui', 'upload', 'upload_http', 'upload_worker')
     for name in tests:
         copy(ROOT/'sim/build'/f'qm_{name}_tests.exe', output/'verification'/f'qm_{name}_tests.exe')
     targets = {}
@@ -120,8 +120,12 @@ Open **Start Quartermaster Simulator.cmd** for the eight-selection home menu.
 Arrows select; Enter opens. Open Wardrive and press Enter to start. Escape returns
 Home while recording/alerts continue. G toggles GPS outside the key editor;
 closing saves. Settings → Keys accepts synthetic values for this run only:
-type/paste, Backspace, Ctrl+Enter saves, Escape cancels. Actual uploads and online
-key validation are not implemented; saved on-device keys prepare for that work.
+type/paste, Backspace, Ctrl+Enter saves, Escape cancels. Save a drive, start a new
+one, then use Logs to select and upload the completed CSV. Desktop uploads are
+simulated: F1 success, F2 rejected keys, F3 rate limit, F4 no network, F5 invalid
+reply. Enter twice confirms; Escape returns to Logs without cancelling. Enter
+during upload cancels it. Actual firmware uploads use the keys in Settings and
+an existing Wi-Fi station connection; live provider acceptance is unverified.
 The simulator never scans the computer's radios.
 
 Firmware is the normal **TentacleOS_P4 / TentacleOS_C5** pair. Quartermaster

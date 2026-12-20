@@ -16,6 +16,7 @@
 #include "qm_ui.h"
 #include "qm_assets.h"
 #include <stdio.h>
+#include <time.h>
 #include <string.h>
 #define QM_UI_WIDTH         240
 #define QM_UI_HEIGHT        320
@@ -61,6 +62,22 @@ static uint32_t s_notice_id, s_notice_until;
 static char s_key_draft[QM_KEY_MAX_BYTES + 1U], s_key_note[64];
 static qm_credentials_status_t s_credentials;
 static qm_ui_key_save_cb_t s_key_save;
+static qm_ui_upload_cb_t s_upload_action;
+static qm_upload_view_t s_upload;
+static qm_log_entry_t s_log;
+static unsigned s_log_selection, s_upload_site;
+static bool s_upload_confirm;
+void qm_ui_upload_handler(qm_ui_upload_cb_t callback) {
+  s_upload_action = callback;
+}
+void qm_ui_upload_status(const qm_upload_view_t *view) {
+  if (view) {
+    s_upload = *view;
+    if (s_log_selection >= s_upload.count)
+      s_log_selection = 0;
+  }
+}
+
 static lv_obj_t *s_subtitle, *s_activity;
 static lv_obj_t *s_tiles[QM_HOME_ITEMS], *s_tile_labels[QM_HOME_ITEMS];
 static lv_obj_t *s_key_labels[QM_EDITOR_LETTERS + QM_EDITOR_CONTROLS];
@@ -107,7 +124,8 @@ static const char *PAGE_NAMES[] = {"WARDRIVE",
                                    "STATS",
                                    "NODE",
                                    "KEYS",
-                                   "EDIT KEY"};
+                                   "EDIT KEY",
+                                   "UPLOAD"};
 
 static lv_obj_t *
 label(lv_obj_t *parent, int x, int y, int width, const lv_font_t *font, uint32_t color) {
@@ -212,6 +230,32 @@ static void build_page(void) {
       s_rows[i * 2] = label(s_tiles[i], 10, 3, 196, &lv_font_montserrat_14, QM_UI_CREAM);
       s_rows[i * 2 + 1] = label(s_tiles[i], 10, 23, 196, &lv_font_montserrat_12, QM_UI_MUTED);
     }
+  } else if (s_stock && s_page == QM_PAGE_LOGS && !s_confirm) {
+    for (unsigned i = 0; i < QM_LOG_PAGE_SIZE; i++) {
+      s_tiles[i] = box(s_body, 12, i * 44, 216, 40, QM_UI_SURFACE);
+      if (!s_tiles[i])
+        return;
+      lv_obj_set_style_radius(s_tiles[i], QM_MENU_RADIUS, 0);
+      lv_obj_set_style_border_width(s_tiles[i], QM_MENU_BORDER, 0);
+      s_rows[i * 2] = label(s_tiles[i], 10, 3, 196, &lv_font_montserrat_14, QM_UI_CREAM);
+      s_rows[i * 2 + 1] = label(s_tiles[i], 10, 23, 196, &lv_font_montserrat_12, QM_UI_MUTED);
+    }
+  } else if (s_stock && s_page == QM_PAGE_UPLOAD && !s_confirm) {
+    const int positions[] = {0, 23, 49, 90, 113, 136, 160, 160};
+    for (unsigned i = 0; i < 8; i++)
+      s_rows[i] =
+          label(s_body,
+                12,
+                positions[i],
+                216,
+                i == 0 || i == 2 || i == 3 ? &lv_font_montserrat_14 : &lv_font_montserrat_12,
+                QM_UI_CREAM);
+    if (s_failed)
+      return;
+    lv_obj_set_style_text_color(s_rows[2], lv_color_hex(QM_UI_GOLD), 0);
+    s_bars[0] = box(s_body, 12, 77, 216, 4, QM_UI_RULE);
+    s_bars[1] = box(s_body, 12, 77, 1, 4, QM_UI_GOLD);
+    lv_obj_add_flag(s_rows[7], LV_OBJ_FLAG_HIDDEN);
   } else if (s_stock && s_page == QM_PAGE_KEY_EDITOR) {
     s_rows[0] = label(s_body, 12, 0, 216, &lv_font_montserrat_14, QM_UI_CREAM);
     s_rows[1] = label(s_body, 12, 23, 216, &lv_font_montserrat_12, QM_UI_MUTED);
@@ -302,6 +346,9 @@ void qm_ui_init(qm_ui_action_cb_t action, bool simulated) {
   s_page = s_stock ? QM_PAGE_HOME : QM_PAGE_WARDRIVE;
   s_selection = s_home_selection = s_settings_selection = s_key_selection = 0;
   s_editor_cursor = s_editor_map = 0;
+  s_log_selection = s_upload_site = 0;
+  s_upload_confirm = false;
+  memset(&s_log, 0, sizeof(s_log));
   s_drive_tabs = s_key_clear = false;
   s_notice_id = s_notice_until = 0;
   s_key_note[0] = 0;
@@ -415,6 +462,10 @@ void qm_ui_open_page(qm_page_t page) {
   qm_credentials_wipe(s_key_draft, sizeof(s_key_draft));
   s_key_clear = false;
   s_page = page;
+  if (page == QM_PAGE_LOGS && !s_upload.busy && s_upload_action) {
+    s_log_selection = 0;
+    s_upload_action(QM_UPLOAD_LIST_ACTION, 0, 0);
+  }
   s_drive_tabs = page == QM_PAGE_WARDRIVE || page == QM_PAGE_DEVICES;
   build_page();
   if ((page == QM_PAGE_KEYS || page == QM_PAGE_SETTINGS) && s_action != NULL)
@@ -527,6 +578,29 @@ static bool menu_key(qm_key_t key) {
       save_key(true);
     return true;
   }
+  if (s_page == QM_PAGE_UPLOAD) {
+    bool active = s_upload.busy && !s_upload.listing;
+    if (key == QM_KEY_BACK) {
+      if (s_upload_confirm)
+        s_upload_confirm = false;
+      else
+        qm_ui_open_page(QM_PAGE_LOGS);
+    } else if (key == QM_KEY_OK && s_upload_action) {
+      if (active)
+        s_upload_action(QM_UPLOAD_CANCEL_ACTION, 0, 0);
+      else if (s_upload_confirm) {
+        s_upload_confirm = false;
+        s_upload_action(QM_UPLOAD_START_ACTION, s_log.id, s_upload_site);
+      } else
+        s_upload_confirm = true;
+    } else if (!active && !s_upload_confirm &&
+               (key == QM_KEY_LEFT || key == QM_KEY_RIGHT || key == QM_KEY_UP ||
+                key == QM_KEY_DOWN))
+      s_upload_site =
+          (s_upload_site + ((key == QM_KEY_RIGHT || key == QM_KEY_DOWN) ? 1 : QM_SITE_COUNT - 1)) %
+          QM_SITE_COUNT;
+    return true;
+  }
   if (key == QM_KEY_BACK) {
     qm_ui_open_page(s_page == QM_PAGE_KEYS ? QM_PAGE_SETTINGS : QM_PAGE_HOME);
     return true;
@@ -576,8 +650,20 @@ static bool menu_key(qm_key_t key) {
     }
     return true;
   }
-  if (s_page == QM_PAGE_LOGS && key == QM_KEY_OK) {
-    qm_ui_open_page(QM_PAGE_KEYS);
+  if (s_page == QM_PAGE_LOGS) {
+    if ((key == QM_KEY_UP || key == QM_KEY_DOWN) && s_upload.count)
+      s_log_selection =
+          (s_log_selection + (key == QM_KEY_DOWN ? 1 : s_upload.count - 1)) % s_upload.count;
+    else if (key == QM_KEY_OK && s_upload.count) {
+      s_log = s_upload.logs[s_log_selection];
+      s_upload_confirm = false;
+      qm_ui_open_page(QM_PAGE_UPLOAD);
+    } else if (!s_upload.busy && s_upload_action &&
+               (key == QM_KEY_LEFT || (key == QM_KEY_RIGHT && s_upload.more && s_upload.count))) {
+      s_log_selection = 0;
+      s_upload_action(
+          QM_UPLOAD_LIST_ACTION, key == QM_KEY_LEFT ? 0 : s_upload.logs[s_upload.count - 1].id, 0);
+    }
     return true;
   }
   if (s_page >= QM_PAGE_HOME)
@@ -625,7 +711,7 @@ static bool menu_update(char *line, size_t capacity) {
              s_view.running ? " / stop to change" : "");
     text(s_rows[3], line);
     text(s_rows[5], s_view.quiet ? "Quiet for ten minutes" : "Enabled");
-    text(s_rows[7], "Uploader not connected yet");
+    text(s_rows[7], "Browse and upload saved logs");
     text(s_footer, "Up / Down Select  OK Open  Back");
   } else if (s_page == QM_PAGE_KEYS) {
     if (!s_credentials.available) {
@@ -677,25 +763,87 @@ static bool menu_update(char *line, size_t capacity) {
     }
     text(s_footer, "OK Type  Arrows Move  Back Cancel");
   } else if (s_page == QM_PAGE_LOGS) {
-    text(s_rows[0], "Current / last session");
-    text(s_rows[1],
-         s_view.finishing        ? "Saving..."
-         : s_view.running        ? "Recording to microSD"
-         : s_view.storage_errors ? "Save needs attention"
-         : s_view.observations   ? "Drive saved locally"
-                                 : "No drive this launch");
+    for (unsigned i = 0; i < QM_LOG_PAGE_SIZE; i++) {
+      text(s_rows[i * 2], "");
+      text(s_rows[i * 2 + 1], "");
+      lv_obj_set_style_border_color(
+          s_tiles[i], lv_color_hex(i == s_log_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
+      if (i < s_upload.count) {
+        const qm_log_entry_t *row = &s_upload.logs[i];
+        snprintf(line, capacity, "Session %08lx", (unsigned long)row->id);
+        text(s_rows[i * 2], line);
+        time_t modified = row->modified;
+        struct tm *date = gmtime(&modified);
+        char stamp[24] = "Saved log";
+        if (date && date->tm_year >= 120)
+          strftime(stamp, sizeof(stamp), "%d %b %H:%M", date);
+        snprintf(line, capacity, "%s / %lu KB", stamp, (unsigned long)((row->bytes + 1023) / 1024));
+        text(s_rows[i * 2 + 1], line);
+      }
+    }
+    if (!s_upload.count) {
+      text(s_rows[0],
+           s_upload.listing      ? "Reading saved logs"
+           : s_upload.list_error ? "Logs unavailable"
+                                 : "No completed logs");
+      text(s_rows[1],
+           s_upload.list_error ? qm_upload_error(s_upload.list_error)
+                               : "Save a drive with a GPS fix");
+    }
+    text(s_footer, "OK Open    L First    R Next");
+  } else if (s_page == QM_PAGE_UPLOAD) {
+    bool active = s_upload.busy && !s_upload.listing;
+    bool matches = s_upload.file_id == s_log.id && s_upload.site == s_upload_site;
+    const qm_upload_wire_t *upload = &s_upload.upload;
+    uint32_t id = active ? s_upload.file_id : s_log.id,
+             total = active ? s_upload.total : s_log.bytes;
+    unsigned site = active ? s_upload.site : s_upload_site;
+    snprintf(line, capacity, "Session %08lx", (unsigned long)id);
+    text(s_rows[0], line);
+    snprintf(line, capacity, "Saved CSV / %lu KB", (unsigned long)((total + 1023) / 1024));
+    text(s_rows[1], line);
+    snprintf(line, capacity, active ? "%s" : "<  %s  >", qm_upload_site(site));
+    text(s_rows[2], line);
+    unsigned percent =
+        (active || matches) && total ? (unsigned)((uint64_t)upload->sent * 100 / total) : 0;
+    if (percent > 100)
+      percent = 100;
     snprintf(line,
              capacity,
-             "%lu located / %lu unlocated",
-             (unsigned long)s_view.rows_saved,
-             (unsigned long)s_view.unlocated);
-    text(s_rows[2], line);
-    text(s_rows[3], "/quartermaster/<session-id>");
-    text(s_rows[4], "Browse files in stock Storage");
-    text(s_rows[5], "WiGLE / WDGWars / Wardrift");
-    text(s_rows[6], "Uploader not connected yet");
-    text(s_rows[7], "Saved keys are not online-tested");
-    text(s_footer, "OK Upload keys     Back Home");
+             "%s%s",
+             (s_upload_confirm && !active) ? "Upload this saved log?"
+             : (active || matches)         ? qm_upload_state(upload->state)
+                                           : "Ready to upload",
+             s_simulated ? "" : "");
+    text(s_rows[3], line);
+    double divisor = total >= 1048576U ? 1048576.0 : 1024.0;
+    snprintf(line,
+             capacity,
+             "%u%% / %.1f of %.1f %s",
+             percent,
+             ((active || matches) ? upload->sent : 0) / divisor,
+             total / divisor,
+             total >= 1048576U ? "MB" : "KB");
+    text(s_rows[4], line);
+    text(s_rows[5],
+         (active || matches) && upload->error ? qm_upload_error(upload->error)
+         : s_simulated                        ? "Simulated delivery only"
+                                              : "Connect Wi-Fi before starting");
+    if ((active || matches) && upload->http_status)
+      snprintf(line,
+               capacity,
+               "HTTP %u / %s",
+               upload->http_status,
+               upload->receipt[0] ? upload->receipt : "service response");
+    else
+      line[0] = 0;
+    text(s_rows[6], line);
+    if (s_bars[1])
+      lv_obj_set_width(s_bars[1], percent ? 216 * percent / 100 : 1);
+    text(s_footer,
+         s_upload_confirm ? "OK Send              Back Cancel"
+         : active         ? "OK Cancel             Back Logs"
+                          : "OK Upload    L/R Site    Back");
   } else if (s_page == QM_PAGE_STATS) {
     text(s_rows[0], "Current / last drive");
     const char *names[] = {"Wi-Fi unique",
@@ -805,6 +953,14 @@ void qm_ui_update(const qm_snapshot_t *view, uint32_t now_ms) {
     if (view->alerts_count && (int32_t)(s_notice_until - now_ms) > 0) {
       snprintf(
           state, sizeof(state), "Alert: %s", qm_category_label(view->alerts[0].match.category));
+      text(s_activity, state);
+      lv_obj_set_style_text_color(s_activity, lv_color_hex(QM_UI_GOLD), 0);
+    } else if (s_upload.busy && !s_upload.listing) {
+      snprintf(state,
+               sizeof(state),
+               "%s: %s",
+               qm_upload_site(s_upload.site),
+               qm_upload_state(s_upload.upload.state));
       text(s_activity, state);
       lv_obj_set_style_text_color(s_activity, lv_color_hex(QM_UI_GOLD), 0);
     } else {
@@ -1255,6 +1411,8 @@ void qm_ui_deinit(void) {
   s_boot = s_screen = s_body = NULL;
   s_action = NULL;
   s_key_save = NULL;
+  s_upload_action = NULL;
+  memset(&s_upload, 0, sizeof(s_upload));
   qm_credentials_wipe(s_key_draft, sizeof(s_key_draft));
   s_booting = s_confirm = false;
 }

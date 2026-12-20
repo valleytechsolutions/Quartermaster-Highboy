@@ -25,6 +25,25 @@ static const char *TAG = "QUARTERMASTER_KEYS";
 static const char *const KEY_NAMES[QM_CREDENTIAL_COUNT] = {
     "wigle_name", "wigle_token", "wdgwars", "wardrift"};
 
+esp_err_t quartermaster_preferences_read(qm_credential_t field, char *out, size_t capacity) {
+  if ((unsigned)field >= QM_CREDENTIAL_COUNT || !out || capacity < QM_KEY_MAX_BYTES + 1U)
+    return ESP_ERR_INVALID_ARG;
+  memset(out, 0, capacity);
+  nvs_handle_t handle;
+  esp_err_t error = nvs_open(QM_KEY_NAMESPACE, NVS_READONLY, &handle);
+  if (error != ESP_OK)
+    return error;
+  size_t length = capacity;
+  error = nvs_get_str(handle, KEY_NAMES[field], out, &length);
+  nvs_close(handle);
+  if (error == ESP_OK &&
+      (length < 2 || length > capacity || !qm_credentials_valid(field, out, length - 1)))
+    error = ESP_FAIL;
+  if (error != ESP_OK)
+    qm_credentials_wipe(out, capacity);
+  return error;
+}
+
 esp_err_t quartermaster_preferences_status(qm_credentials_status_t *out_status) {
   if (out_status == NULL)
     return ESP_ERR_INVALID_ARG;

@@ -425,7 +425,9 @@ static void record_ap(const spi_ward_record_t *ap, uint32_t start, uint32_t end)
 static esp_err_t scan_cycle(uint8_t band) {
   spi_ward_status_t status;
   uint32_t start = millis();
-  esp_err_t err = rpc(SPI_ID_WIFI_WARD_SCAN, &band, sizeof(band), &status, sizeof(status));
+  uint8_t request_band = band | (s_capture.keep_connection ? SPI_WARD_SCAN_CONNECTED : 0);
+  esp_err_t err =
+      rpc(SPI_ID_WIFI_WARD_SCAN, &request_band, sizeof(request_band), &status, sizeof(status));
   if (err != ESP_OK)
     return err;
   uint32_t generation = status.generation;
@@ -545,7 +547,7 @@ static void worker(void *arg) {
   s_status.capture_ready = true;
   portEXIT_CRITICAL(&s_lock);
   uint32_t backoff = WARD_SCAN_GAP_MS;
-  bool radio_ready = false;
+  bool radio_ready = s_capture.keep_connection;
   storage_flush();
   while (!atomic_load(&s_stop)) {
     gps_pump();

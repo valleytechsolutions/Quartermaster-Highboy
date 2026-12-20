@@ -49,8 +49,11 @@ The app uses stock themes and a portrait orientation lease with restoration.
 The eight-selection home menu preserves capture while navigating inside the app;
 leaving the app still saves/stops its owned drive. Settings → Keys adds masked
 replacement and confirmed removal backed by NVS. Host Link returns presence
-flags only. Actual uploads/online testing remain unsupported until a C5 sender
-and provider receipt handling are implemented.
+flags only. Completed-log uploads use a P4 reader and C5 HTTPS worker with
+bounded SPI chunks, progress, explicit receipts, errors and ownership-aware
+cancellation. The opt-in passive scan path preserves an existing Wi-Fi station
+connection. Provider requests are fixture-tested; live-service and hardware
+acceptance remain open.
 The supplied animation is installed by the normal P4 assets build; app-only
 updates need the asset already present. The firmware and embedded Companion use
 one service; external Companion client UI remains an integration item because

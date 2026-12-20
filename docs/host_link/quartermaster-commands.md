@@ -38,6 +38,9 @@ JSON objects, at most 1023 bytes excluding the transport's own response header.
 | 3 | Toggle ten-minute Quiet |
 | 4 | Cycle GPS baud while idle |
 | 5, field, value bytes | Replace a credential; an empty value removes it |
+| 6, after:u32 LE | List four finalized logs after this session ID; zero starts the first page |
+| 7, site:u8, id:u32 LE | Start a Companion-owned upload of the selected session |
+| 8 | Cancel the Companion-owned upload |
 
 A drive-control reply is the summary below; credential writes return page 17. Start/stop are asynchronous: success
 confirms the request, not successful recording or saving. Poll `active`,
@@ -51,6 +54,7 @@ read-only to Companion. Before enabling a new drive, wait for `active=0`.
 | 1–8 | Recent alert at index `byte-1`; absent entries are `{}` |
 | 9–16 | Recent device at index `byte-9`; absent entries are `{}` |
 | 17 | Credential presence and upload capability, schema version 1 |
+| 18 | Saved-log page and live upload snapshot, schema version 1 |
 
 Summary boolean fields are numeric 0/1: `active`, `running`, `finishing`,
 `paused`, `quiet`, `gps`, `gps_online`, `storage`, `wifi`, `ble`, `saturated`.
@@ -82,7 +86,7 @@ before storage. Blank replacement forms must not accidentally send removal.
 
 The successful response and STATUS page 17 contain only `version:1`, `present`
 (four-bit mask), `available` (0/1), `sites` (0–3; WiGLE requires both bits) and
-`upload_supported:false`. Saved keys are never returned, even partially. A saved
+`upload_supported:true`. Saved keys are never returned, even partially. A saved
 key means configured, not online-validated. Failure returns ERROR, not a success
 placeholder. Key changes use the same service as the native editor and do not
 pause or stop capture. They do not start an upload or change drive ownership.
@@ -93,6 +97,42 @@ Web/BLE payload confidentiality is not provided by this contract. The embedded
 client uses password fields, clears drafts on navigation/close and clears its
 request byte buffer after completion. No key values belong in logs, telemetry,
 screenshots or session exports.
+
+## Saved-log upload contract
+
+Upload controls return page 18. Start/list are asynchronous: an OK response
+acknowledges the request only. Poll until `busy=0`; page 18 does not contain keys.
+It includes numeric 0/1 `busy`, `listing`, `more`; `owner` (0 native, 1 Companion),
+`cursor`, `list_error`, `file_id`, `total`, `site`, `state`, `error`, `sent`, `http`,
+`receipt` (at most 63 alphanumeric/hyphen/underscore characters), and `logs`.
+At most four log objects contain `id`, `bytes`, `modified` (UTC epoch seconds).
+Request the next page with the final row's ID when `more=1`. An empty page is valid.
+
+Sites are 0 WiGLE, 1 WDGWars, 2 Wardrift. States are 0 ready, 1 preparing,
+2 connecting, 3 sending, 4 awaiting receipt, 5 accepted, 6 already received,
+7 failed and 8 cancelled. Errors are 0 none, 1 network, 2 clock (reserved),
+3 secure connection, 4 credentials rejected, 5 rate limit, 6 size limit,
+7 service rejection, 8 invalid reply, 9 timeout, 10 storage, 11 missing keys,
+12 busy and 13 receipt uncertain. `sent` is CSV bytes written to the HTTP client,
+not multipart overhead or server processing progress. A completed send is not an
+acceptance until state 5/6. An accepted result can retain storage error 10 if the
+local receipt could not be saved. `busy` may remain set briefly during cleanup.
+
+Upload ownership is independent of drive ownership. A view may read either
+owner's progress but can cancel only its own active operation. Back/Home does
+not cancel. Closing an owning client cancels its upload and waits for cleanup;
+disconnect or the 30-second client lease requests cancellation. A lost response
+does not trigger automatic resubmission. Clients must allow inspection of errors.
+
+P4/C5 SYSTEM opcodes `0x1c`–`0x21` provide BEGIN, KEY, OPEN, DATA, STATUS, CANCEL.
+The packed structures live in `common/quartermaster/qm_upload.h`. BEGIN binds a
+nonzero token, file ID, size and site. KEY and DATA carry token, offset, length,
+field and at most 224 data bytes; exact retries are idempotent and gaps rejected.
+Only one queued chunk is retained, with BUSY backpressure. STATUS distinguishes
+bytes accepted by C5 from bytes written to HTTP. Every operation validates the
+token. CANCEL is idempotent; active remains true until the network worker exits.
+OTA download/migration/flash and uploads exclude one another. Both processors
+must use the matching build; these are additions to the existing SPI v2 contract.
 
 ## Ownership and cancellation
 

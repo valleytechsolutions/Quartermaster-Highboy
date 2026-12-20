@@ -16,6 +16,7 @@
 #include "qm_ui.h"
 #include "qm_storage.h"
 #include "qm_tones.h"
+#include "qm_logbook.h"
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,56 @@ static SDL_AudioDeviceID s_audio;
 static qm_sdr_decoder_t s_decoder;
 static unsigned s_radio_step;
 static qm_credentials_status_t s_keys = {.available = true};
+static qm_upload_view_t s_upload;
+static FILE *s_upload_file;
+static qm_log_entry_t s_upload_log;
+static uint32_t s_upload_tick;
+static unsigned s_upload_fixture, s_upload_job_fixture;
+static void upload_finish(unsigned state, unsigned error) {
+  if (s_upload_file != NULL) { if (fclose(s_upload_file)) error = QM_UPLOAD_STORAGE; s_upload_file = NULL; }
+  s_upload.upload.state = state; s_upload.upload.error = error;
+  s_upload.upload.active = s_upload.busy = false;
+  qm_ui_upload_status(&s_upload);
+}
+static bool upload_action(qm_upload_action_t action, uint32_t id, unsigned site) {
+  if (action == QM_UPLOAD_CANCEL_ACTION) { upload_finish(QM_UPLOAD_CANCELLED, QM_UPLOAD_OK); return true; }
+  if (s_upload.busy || site >= QM_SITE_COUNT) return false;
+  if (action == QM_UPLOAD_LIST_ACTION) {
+    s_upload.list_error = qm_logbook_list(s_output, id, &s_upload) ? QM_UPLOAD_OK : QM_UPLOAD_STORAGE;
+    qm_ui_upload_status(&s_upload); return true;
+  }
+  s_upload.file_id = id; s_upload.site = site; s_upload.total = 0;
+  s_upload.upload = (qm_upload_wire_t){.state = QM_UPLOAD_PREPARING, .active = true};
+  if (site == QM_SITE_WIGLE ? (s_keys.present & 3U) != 3U : !(s_keys.present & (1U << (site + 1)))) { upload_finish(QM_UPLOAD_FAILED, QM_UPLOAD_KEYS); return true; }
+  s_upload_file = qm_logbook_open(s_output, id, &s_upload_log);
+  if (s_upload_file == NULL) { upload_finish(QM_UPLOAD_FAILED, QM_UPLOAD_STORAGE); return true; }
+  s_upload.total = s_upload_log.bytes; s_upload.busy = true;
+  s_upload_tick = SDL_GetTicks(); s_upload_job_fixture = s_upload_fixture;
+  qm_ui_upload_status(&s_upload); return true;
+}
+static void upload_tick(uint32_t now) {
+  if (!s_upload.busy || now - s_upload_tick < 80) return;
+  s_upload_tick = now;
+  if (s_upload.upload.state == QM_UPLOAD_PREPARING) s_upload.upload.state = QM_UPLOAD_CONNECTING;
+  else if (s_upload.upload.state == QM_UPLOAD_CONNECTING) {
+    if (s_upload_job_fixture == 3) { upload_finish(QM_UPLOAD_FAILED, QM_UPLOAD_NETWORK); return; }
+    s_upload.upload.state = QM_UPLOAD_SENDING;
+  } else if (s_upload.upload.sent < s_upload.total) {
+    unsigned char bytes[QM_UPLOAD_CHUNK];
+    size_t n = fread(bytes, 1, sizeof(bytes), s_upload_file);
+    if (!n) { upload_finish(QM_UPLOAD_FAILED, QM_UPLOAD_STORAGE); return; }
+    s_upload.upload.sent += (uint32_t)n; s_upload.upload.accepted = s_upload.upload.sent;
+  } else if (s_upload.upload.state != QM_UPLOAD_RECEIPT) s_upload.upload.state = QM_UPLOAD_RECEIPT;
+  else {
+    const char *replies[] = {"{\"success\":true,\"results\":{\"transids\":[{\"transId\":\"simulated-001\"}]}}", "{\"ok\":true,\"job_id\":\"simulated-002\"}", "{\"accepted\":true,\"item_count\":5}"};
+    const char *body = s_upload_job_fixture == 4 ? "<html>unavailable</html>" : replies[s_upload.site];
+    unsigned http = s_upload_job_fixture == 1 ? 401 : s_upload_job_fixture == 2 ? 429 : 200;
+    qm_upload_reply(s_upload.site, http, body, strlen(body), &s_upload.upload);
+    if (s_upload.upload.state == QM_UPLOAD_ACCEPTED && !qm_logbook_receipt(s_output, &s_upload_log, s_upload.site, &s_upload.upload)) s_upload.upload.error = QM_UPLOAD_STORAGE;
+    upload_finish(s_upload.upload.state, s_upload.upload.error); return;
+  }
+  qm_ui_upload_status(&s_upload);
+}
 static bool save_key(qm_credential_t field, const char *value, size_t length) {
   if (!qm_credentials_valid(field, value, length)) return false;
   if (length) s_keys.present |= (uint8_t)(1U << field);
@@ -181,13 +232,14 @@ static void snapshot(const char *path) {
 }
 int main(int argc, char **argv) {
   bool demo = false, headless = false, exercise = false, radio_demo=false, radio_exercise=false, stock=false;
-  bool home_exercise = false, page_requested = false;
+  bool home_exercise = false, upload_exercise = false, page_requested = false;
   const char *view_name = NULL;
   uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--demo")) demo = true;
     else if (!strcmp(argv[i], "--stock")) stock = true;
     else if (!strcmp(argv[i], "--home-exercise")) { home_exercise = stock = true; run_ms = 20000; }
+    else if (!strcmp(argv[i], "--upload-exercise")) { upload_exercise = stock = true; run_ms = 25000; }
     else if (!strcmp(argv[i], "--view") && i + 1 < argc) view_name = argv[++i];
     else if (!strcmp(argv[i],"--radio-demo")) radio_demo=true;
     else if (!strcmp(argv[i],"--radio-exercise")) { radio_demo=radio_exercise=demo=true; run_ms=20000; }
@@ -212,7 +264,7 @@ int main(int argc, char **argv) {
   }
   qm_page_t requested_view = QM_PAGE_HOME;
   if (view_name != NULL) {
-    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor"};
+    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor", "upload"};
     bool found = false;
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
       if (!strcmp(view_name, names[i])) { requested_view = (qm_page_t)i; found = true; }
@@ -246,6 +298,7 @@ int main(int argc, char **argv) {
   qm_ui_configure(NULL, stock ? 5 : 7);
   qm_ui_init(action, true);
   qm_ui_key_handler(save_key);
+  qm_ui_upload_handler(upload_action);
   qm_ui_credentials(&s_keys);
   SDL_StartTextInput();
   bool running = true, started = false, shot_done = false;
@@ -273,6 +326,11 @@ int main(int argc, char **argv) {
           case SDLK_DOWN: qm_ui_key(QM_KEY_DOWN); break;
           case SDLK_RETURN: qm_ui_key(QM_KEY_OK); break;
           case SDLK_ESCAPE: qm_ui_key(QM_KEY_BACK); break;
+          case SDLK_F1: s_upload_fixture = 0; break;
+          case SDLK_F2: s_upload_fixture = 1; break;
+          case SDLK_F3: s_upload_fixture = 2; break;
+          case SDLK_F4: s_upload_fixture = 3; break;
+          case SDLK_F5: s_upload_fixture = 4; break;
           case SDLK_g: if (!qm_ui_is_editing()) s_gps_lost = !s_gps_lost; break;
           default: break;
         }
@@ -290,6 +348,7 @@ int main(int argc, char **argv) {
           qm_ui_open_page(QM_PAGE_KEYS); qm_ui_key(QM_KEY_OK); qm_ui_keyboard_text("demo-fixture");
         } else qm_ui_open_page(requested_view);
       }
+      if (upload_exercise) { action(QM_ACTION_START); scenario_time = now; s_keys.present = 15; qm_ui_credentials(&s_keys); }
       if (home_exercise) { qm_ui_key(QM_KEY_OK); qm_ui_update(&s_core.view, now); qm_ui_key(QM_KEY_OK); assert(s_core.view.running); scenario_time = now; }
       started = true;
     }
@@ -347,6 +406,32 @@ int main(int argc, char **argv) {
       }
       scenario++; scenario_time = now;
     }
+    if (upload_exercise && started) {
+      if (scenario == 0 && now - scenario_time >= 1600) {
+        assert(s_core.view.rows_saved > 0); action(QM_ACTION_STOP);
+        assert(!s_store.failed); action(QM_ACTION_START); assert(s_core.view.running);
+        qm_ui_open_page(QM_PAGE_LOGS); assert(s_upload.count > 0);
+        qm_ui_key(QM_KEY_OK); assert(qm_ui_page() == QM_PAGE_UPLOAD);
+        qm_ui_key(QM_KEY_OK); qm_ui_key(QM_KEY_OK); assert(s_upload.busy);
+        scenario = 1; paused_count = s_core.view.observations; scenario_time = now;
+      } else if (scenario >= 1 && scenario <= 8 && !s_upload.busy && now - scenario_time >= 1600) {
+        assert(s_core.view.running && s_core.view.observations > paused_count);
+        if (scenario <= 3) assert(s_upload.upload.state == QM_UPLOAD_ACCEPTED);
+        else if (scenario <= 7) {
+          const unsigned errors[] = {QM_UPLOAD_AUTH, QM_UPLOAD_RATE, QM_UPLOAD_NETWORK, QM_UPLOAD_REPLY};
+          assert(s_upload.upload.state == QM_UPLOAD_FAILED && s_upload.upload.error == errors[scenario - 4]);
+        } else assert(s_upload.upload.state == QM_UPLOAD_CANCELLED);
+        paused_count = s_core.view.observations; scenario_time = now; scenario++;
+        if (scenario <= 8) {
+          s_upload_fixture = scenario <= 3 ? 0 : scenario - 3;
+          assert(upload_action(QM_UPLOAD_START_ACTION, s_upload.logs[0].id, (scenario - 1) % QM_SITE_COUNT));
+          if (scenario == 8) upload_action(QM_UPLOAD_CANCEL_ACTION, 0, 0);
+          qm_ui_key(QM_KEY_BACK); assert(qm_ui_page() == QM_PAGE_LOGS && s_core.view.running);
+          qm_ui_key(QM_KEY_OK);
+        } else { assert(s_core.view.alert_count > 0); qm_ui_open_page(QM_PAGE_WARDRIVE); }
+      }
+    }
+    upload_tick(now);
     if (radio_exercise && now>10000 && s_core.view.sdr.mode==0) {
       while (qm_ui_page()!=6) qm_ui_key(QM_KEY_RIGHT);
       qm_ui_key(QM_KEY_OK); assert(s_core.view.sdr.state==QM_RECEIVER_OFF);
@@ -398,7 +483,9 @@ int main(int argc, char **argv) {
     assert(s_core.view.sdr.state==QM_RECEIVER_OFF);
     qm_ui_key(QM_KEY_LEFT); qm_ui_key(QM_KEY_OK); assert(s_core.view.lora.state==QM_RECEIVER_OFF);
   }
+  if (s_upload.busy) upload_finish(QM_UPLOAD_CANCELLED, QM_UPLOAD_OK);
   if (s_core.view.running) action(QM_ACTION_STOP);
+  if (upload_exercise) { assert(scenario == 9); puts("PASS: saved log selection, three simulated service receipts, auth/rate/network/reply failures, cancellation; capture and alerts remained active"); }
   if (home_exercise) { assert(scenario >= 10); puts("PASS: eight home destinations, background observations/alerts, masked key setup/removal, save/cancel"); }
   if (exercise) { assert(scenario==5); puts("PASS: GUI start, quiet, pause/resume, save confirmation/cancel, drive pages, GPS baud, second session"); }
   printf("observations=%lu located_rows=%lu alerts=%lu storage=%s\n", (unsigned long)s_core.view.observations,

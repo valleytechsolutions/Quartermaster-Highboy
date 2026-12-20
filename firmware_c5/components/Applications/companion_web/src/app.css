@@ -339,3 +339,10 @@ h2,h3,.card strong,.panel-head,.selected-file,.picker-head{overflow-wrap:anywher
 .wifi-monitor-dialog .wifi-monitor-stats dd{margin:0;text-align:left;font-size:17px;line-height:1.4;color:var(--text);font-variant-numeric:tabular-nums}
 .wifi-monitor-dialog .dialog-actions{margin:0;padding-top:12px;border-top:1px solid var(--line);background:var(--panel)}
 @media(max-width:540px){.wifi-monitor-dialog{padding:16px}.wifi-monitor-dialog .wifi-monitor-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.wifi-monitor-dialog .dialog-actions button{width:100%}}
+
+.quartermaster-dialog [data-logs]{display:grid;gap:8px;margin:16px 0}
+.quartermaster-dialog .quartermaster-log{width:100%;text-align:left;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-variant-numeric:tabular-nums}
+.quartermaster-dialog .quartermaster-log[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.quartermaster-dialog [data-upload-progress]{width:100%;height:8px;accent-color:var(--accent)}
+.quartermaster-dialog [data-upload-status]{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.quartermaster-dialog [data-upload-error]{color:var(--bad);min-height:1.5em}

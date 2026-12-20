@@ -25,14 +25,16 @@ successful compilation do not establish physical receiver, GPS or SD behavior.
 | Check | Observed result |
 | --- | --- |
 | Stock P4 / C5 | Both ESP-IDF v6.1 applications compiled and linked in the normal firmware projects, including application, bootloader, partition table and assets |
-| Native test suites | Nine passed: recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler, home navigation/credential UI, NVS credential adapter |
+| Native test suites | Twelve passed: upload reply/logbook, production C5 HTTP worker, production P4 upload worker, recorder/storage/GPS, 1,945 alert-reference cases, legacy radio core, shared renderer, native service, native lifecycle wrapper, real Host Link handler, home navigation/credential UI, NVS credential adapter |
 | Service lifecycle | Copied capture/GPS hints; BLE byte order and stale callbacks; pause/resume; Quiet; foreign radio ownership; allocation, SD, capture and write failures; disconnect/lease expiry; delayed BLE shutdown before resource release |
 | Native UI | Portrait entry from either orientation and restoration; boot replay; eight-selection home navigation during recording; masked key edit/save/remove/cancel; theme changes; save/cancel; wait for cleanup; foreign owner; screen allocation failure; idempotent stop |
 | Host Link | Real cJSON handler serialization, summary/alert/device paging, control mapping, invalid requests, bounded output, busy ownership and allocation failures |
-| Companion adapter | Ten Node tests passed: validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
+| Companion adapter | Twelve Node tests passed: saved-log controls, progress/cancel and live drive status during upload failures, validated replies/controls, save-on-close, read-only native-owner close, disconnect dismissal and failed-save visibility, credential validation/redacted responses, key-form save/remove/failure, home navigation without a stop command and live status when key storage fails |
 | Static compiler evidence | Six build-evidence unit tests passed, including Windows compile-database paths; runtime heap/stack measurements remain pending |
 | Simulator control exercise | All eight home selections while recording, alerts during navigation, key edit/remove/cancel, Start, Quiet, pause/resume, save confirmation/cancel, idle baud change and a second session passed |
 | Independent file validation | Home exercise: 50 located rows and ten alerts. Control exercise across two sessions: 30 located rows and six alerts. GPS-loss session: 20 unlocated observations, zero located rows and four alerts. No stock-profile radio records or credential values were exported |
+| Upload exercise | Three simulated provider receipts, rejected credentials, rate limit, network/reply errors and cancellation while observations and alerts continue; no provider requests are made |
+| Connected passive scans | Actual scan function tested with STA/APSTA, failures, band mismatch and foreign AP ownership; connected paths do not stop/reconfigure the radio |
 | Artwork | Original source hashes retained; 46 frames, 5,700 ms; converted GIF 247,234 bytes |
 | Visual inspection | Home, Drive, Settings, Keys, masked key editor and long-evidence Alerts at 240 × 320; host layout checks verify label bounds. Source screenshots contain synthetic data |
 
@@ -59,11 +61,17 @@ Stock charging/power services are retained. Settings → Keys persists upload
 credentials in NVS with masked replacement/removal. The simulator only models
 set/unset flags; no real credentials are required for its tests.
 
-Actual log uploads, online key validation, integrated historical-log browsing,
-historical statistics, standalone Recon and external-node management remain
-unimplemented. The relevant menu destinations show their supported scope;
-presence of a home card is not a feature-parity claim. The stock download bridge
-still needs an upload path and provider receipt handling.
+Saved-log browsing and explicit uploads to WiGLE, WDGWars and Wardrift are
+implemented in the native app, firmware services and embedded Companion adapter.
+The simulator uses synthetic service receipts and no networking. All live-service
+acceptance remains unverified because no real credentials or authorized real
+records were supplied. Wardrift follows the existing Quartermaster endpoint and
+receipt contract; an independently verified public server schema was unavailable.
+The existing platform TLS time-validation limitation is documented in the app guide.
+
+Separate online key validation, historical statistics, standalone Recon and
+external-node management remain unimplemented. Presence of a home card is not
+a complete Cardputer feature-parity claim.
 
 Quartermaster-specific LoRa/RTL-SDR pages, shared-session logging and controls
 have not been connected to this native app. Existing stock radio apps are
@@ -106,4 +114,11 @@ not a parity claim for an untested external client.
 10. Use synthetic credentials to test native key entry, masked replacement,
     cancellation, confirmed removal and persistence across reboot. Repeat through
     USB Companion while recording; confirm captures continue and no credentials
-    appear in exports/status replies. Online validation/uploads remain unavailable.
+    appear in exports/status replies.
+11. With real credentials and authorized real records, upload a completed CSV
+    to each provider while a second drive records. Confirm bytes/receipt/error
+    display, provider account receipt and later processing separately. Verify
+    scan cadence, alerts, GPS timing and TLS heap/stack during 2.4/5 GHz scans.
+    Test cancellation, network loss, peer restart, bad keys, rate limiting,
+    missing/large files, full-card receipt failure, repeated entry/exit and both
+    native/Companion ownership. Never upload synthetic fixtures to live services.

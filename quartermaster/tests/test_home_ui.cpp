@@ -20,6 +20,13 @@
 #include <initializer_list>
 static qm_core_t core;
 static qm_credentials_status_t keys={0,true};
+static qm_upload_view_t upload;
+static unsigned upload_starts,upload_cancels;
+static bool upload_action(qm_upload_action_t action,uint32_t id,unsigned site){
+ if(action==QM_UPLOAD_START_ACTION){upload_starts++;upload.file_id=id;upload.site=site;upload.busy=true;upload.total=4096;upload.upload.state=QM_UPLOAD_SENDING;upload.upload.sent=2048;}
+ if(action==QM_UPLOAD_CANCEL_ACTION){upload_cancels++;upload.busy=false;upload.upload.state=QM_UPLOAD_CANCELLED;}
+ qm_ui_upload_status(&upload);return true;
+}
 static bool fail_save;
 static unsigned saved,records,alerts,stops;
 static bool record(const qm_observation_t *,const wardrive_fix_t *,void *){records++;return true;}
@@ -78,6 +85,15 @@ int main(){
  qm_ui_key(QM_KEY_OK);char limit[257];memset(limit,'x',256);limit[256]=0;assert(qm_ui_keyboard_text(limit));
  assert(!qm_ui_keyboard_text("y"));qm_ui_keyboard_backspace();assert(qm_ui_keyboard_text("z"));
  assert(!qm_ui_keyboard_text("\n"));qm_ui_key(QM_KEY_BACK);assert(saved==2);
+ qm_ui_upload_handler(upload_action);upload.count=1;upload.logs[0]={0x12345678,4096,1800000000,0};qm_ui_upload_status(&upload);
+ qm_ui_open_page(QM_PAGE_LOGS);update(11500);assert(contains(lv_screen_active(),"12345678"));
+ qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==QM_PAGE_UPLOAD);update(11600);
+ qm_ui_key(QM_KEY_OK);assert(!upload_starts);qm_ui_key(QM_KEY_OK);assert(upload_starts==1&&upload.busy);update(11700);
+ assert(contains(lv_screen_active(),"50%"));observe(11);assert(core.view.running&&stops==0);
+ qm_ui_key(QM_KEY_BACK);assert(qm_ui_page()==QM_PAGE_LOGS&&upload.busy&&!upload_cancels);qm_ui_key(QM_KEY_OK);
+ qm_ui_key(QM_KEY_OK);assert(upload_cancels==1&&!upload.busy);update(11800);
+ upload.upload.state=QM_UPLOAD_FAILED;upload.upload.error=QM_UPLOAD_REPLY;qm_ui_upload_status(&upload);update(11900);
+ assert(contains(lv_screen_active(),"Unrecognized service reply"));
  qm_ui_open_page(QM_PAGE_HOME);qm_ui_request_stop();update(12000);assert(qm_ui_confirming());
  qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_request_stop();qm_ui_key(QM_KEY_OK);assert(!core.view.running&&stops==1);
  qm_ui_deinit();puts("PASS: eight native home destinations, live recording/alerts across navigation, label bounds, key redaction/save failure/cancel/removal/limits, explicit stop");

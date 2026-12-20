@@ -17,6 +17,7 @@
 #define QM_UI_H
 #include "qm_core.h"
 #include "qm_credentials.h"
+#include "qm_upload.h"
 #include "lvgl.h"
 #ifdef __cplusplus
 extern "C" {
@@ -50,8 +51,17 @@ typedef enum {
   QM_PAGE_NODE,
   QM_PAGE_KEYS,
   QM_PAGE_KEY_EDITOR,
+  QM_PAGE_UPLOAD,
   QM_PAGE_COUNT
 } qm_page_t;
+typedef enum {
+  QM_UPLOAD_LIST_ACTION,
+  QM_UPLOAD_START_ACTION,
+  QM_UPLOAD_CANCEL_ACTION
+} qm_upload_action_t;
+typedef bool (*qm_ui_upload_cb_t)(qm_upload_action_t action, uint32_t id, unsigned site);
+void qm_ui_upload_handler(qm_ui_upload_cb_t callback);
+void qm_ui_upload_status(const qm_upload_view_t *view);
 typedef bool (*qm_ui_key_save_cb_t)(qm_credential_t field, const char *value, size_t length);
 void qm_ui_credentials(const qm_credentials_status_t *status);
 void qm_ui_key_handler(qm_ui_key_save_cb_t callback);

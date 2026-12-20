@@ -32,6 +32,8 @@ typedef enum {
   QUARTERMASTER_BAUD,
   QUARTERMASTER_CONTROL_COUNT
 } quartermaster_control_t;
+bool quartermaster_storage_acquire(void);
+void quartermaster_storage_release(void);
 esp_err_t quartermaster_service_start(quartermaster_owner_t owner);
 esp_err_t quartermaster_service_control(quartermaster_owner_t owner,
                                         quartermaster_control_t control);

@@ -15,6 +15,7 @@
 
 #include "qm_test_hal.h"
 #include "quartermaster_service.h"
+#include "quartermaster_upload.h"
 #include "quartermaster_preferences.h"
 #include "host_link_quartermaster.h"
 #include "spi_protocol.h"
@@ -53,6 +54,12 @@ static cJSON *request(uint16_t command,uint8_t page){
  cJSON *json=cJSON_Parse((char *)response);assert(json);return json;
 }
 static void *fail_json(size_t size){(void)size;return NULL;}
+static qm_upload_view_t upload_view;
+void quartermaster_upload_snapshot(qm_upload_view_t *out){*out=upload_view;}
+void quartermaster_upload_keepalive(void){}
+esp_err_t quartermaster_upload_list(quartermaster_owner_t owner,uint32_t after){upload_view.owner=owner;upload_view.cursor=after;return ESP_OK;}
+esp_err_t quartermaster_upload_start(quartermaster_owner_t owner,uint32_t id,qm_site_t site){upload_view.owner=owner;upload_view.file_id=id;upload_view.site=site;return ESP_OK;}
+esp_err_t quartermaster_upload_cancel(quartermaster_owner_t owner){(void)owner;upload_view.busy=false;return ESP_OK;}
 int main(void){
  active=true;view.running=view.storage_ok=view.has_fix=true;view.gps_baud=9600;
  view.fix.latitude=40;view.fix.longitude=-74;view.fix.satellites=9;
@@ -84,14 +91,20 @@ int main(void){
  uint8_t key_request[]={5,1,'s','e','c','r','e','t','-','f','i','x','t','u','r','e'};
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,sizeof(key_request),response,sizeof(response),&length)==SPI_STATUS_OK);
  assert(key_writes==1&&keys.present==2&&strstr((char *)response,"secret")==NULL);
- assert(strstr((char *)response,"\"upload_supported\":false")!=NULL);
+ assert(strstr((char *)response,"\"upload_supported\":true")!=NULL);
  key_request[3]=0;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,sizeof(key_request),response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&key_writes==1);
  key_request[1]=4;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&key_writes==1);
  key_request[1]=1;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,key_request,2,response,sizeof(response),&length)==SPI_STATUS_OK&&keys.present==0);
- uint8_t payload=18;
+ json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,18);
+ assert(cJSON_IsArray(cJSON_GetObjectItem(json,"logs")));cJSON_Delete(json);
+ uint8_t upload_request[]={7,2,0x78,0x56,0x34,0x12};
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,upload_request,sizeof(upload_request),response,sizeof(response),&length)==SPI_STATUS_OK);
+ assert(upload_view.site==2 && upload_view.file_id==0x12345678);
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,upload_request,5,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
+ uint8_t payload=19;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&length==0);
  payload=0;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);

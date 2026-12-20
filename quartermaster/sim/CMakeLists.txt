@@ -37,7 +37,8 @@ add_library(qm_core STATIC "${QM_CORE}/qm_radio_core/qm_tones.c" "${QM_CORE}/qm_
   "${QM_CORE}/qm_classifier/qm_classifier.cpp"
   "${QM_CORE}/qm_classifier/ported/drive.cpp" "${QM_CORE}/qm_classifier/ported/signatures.cpp"
   "${QM_CORE}/qm_classifier/ported/zero_signatures.cpp" "${QM_CORE}/qm_classifier/ported/zero_wifi.cpp"
-  "${QM_STORAGE}/qm_storage.c")
+  "${QM_STORAGE}/qm_storage.c" "${QM_ROOT}/../common/quartermaster/qm_upload.c" "${QM_ROOT}/../common/quartermaster/qm_logbook.c")
+target_include_directories(qm_core PUBLIC "${QM_ROOT}/../common/quartermaster")
 target_include_directories(qm_core PUBLIC "${QM_CORE}/qm_radio_core/include" "${QM_CORE}/qm_core/include" "${QM_GPS}/include" "${QM_STORAGE}/include")
 target_include_directories(qm_core PRIVATE "${QM_CORE}/qm_classifier/ported")
 target_compile_options(qm_core PRIVATE -Wall -Wextra)
@@ -117,6 +118,7 @@ else()
   target_include_directories(qm_test_cjson INTERFACE "${QM_CJSON_INCLUDE_DIR}")
   target_link_libraries(qm_test_cjson INTERFACE cjson)
 endif()
+target_link_libraries(qm_core PUBLIC qm_test_cjson)
 add_executable(qm_stock_host_tests "${QM_ROOT}/tests/test_stock_host.c"
   "${QM_ROOT}/../firmware_p4/components/Service/host_link/host_link_quartermaster.c")
 target_include_directories(qm_stock_host_tests BEFORE PRIVATE "${QM_ROOT}/tests/stock_fixtures"
@@ -144,4 +146,30 @@ add_test(NAME home_ui COMMAND qm_home_ui_tests)
 if(MINGW)
   target_link_options(qm_credentials_tests PRIVATE -static-libgcc -static-libstdc++)
   target_link_options(qm_home_ui_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+
+add_executable(qm_upload_tests "${QM_ROOT}/tests/test_upload.cpp")
+target_link_libraries(qm_upload_tests PRIVATE qm_core)
+target_compile_options(qm_upload_tests PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME upload COMMAND qm_upload_tests)
+add_executable(qm_upload_http_tests "${QM_ROOT}/tests/test_upload_http.c")
+target_include_directories(qm_upload_http_tests BEFORE PRIVATE "${QM_ROOT}/tests/upload_fixtures" "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_c5/components/Service/spi_bridge/include")
+target_link_libraries(qm_upload_http_tests PRIVATE qm_core)
+target_compile_options(qm_upload_http_tests PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME upload_http COMMAND qm_upload_http_tests)
+if(MINGW)
+  target_link_options(qm_upload_tests PRIVATE -static -static-libgcc -static-libstdc++)
+  target_link_options(qm_upload_http_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+
+add_executable(qm_upload_worker_tests "${QM_ROOT}/tests/test_upload_worker.c")
+target_include_directories(qm_upload_worker_tests BEFORE PRIVATE "${QM_ROOT}/tests/stock_fixtures"
+  "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include"
+  "${QM_ROOT}/../firmware_p4/components/Service/spi_bridge/include")
+target_link_libraries(qm_upload_worker_tests PRIVATE qm_core)
+target_compile_options(qm_upload_worker_tests PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME upload_worker COMMAND qm_upload_worker_tests)
+if(MINGW)
+  target_link_options(qm_upload_worker_tests PRIVATE -static-libgcc -static-libstdc++)
 endif()

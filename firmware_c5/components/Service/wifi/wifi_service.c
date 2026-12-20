@@ -2270,10 +2270,14 @@ static void get_config_defaults(char *out_ssid,
 #include "hb_muse_wifi_guard.inc"
 #include "hb_muse_wifi_scan.inc"
 
+#define WARD_HOME_DWELL_MS    50U
+#define WARD_PASSIVE_DWELL_MS 120U
 esp_err_t wifi_service_ward_scan(uint8_t band,
                                  wifi_ap_record_t *records,
                                  uint16_t *out_count,
                                  uint16_t *out_total) {
+  bool keep_connection = (band & SPI_WARD_SCAN_CONNECTED) != 0;
+  band &= ~SPI_WARD_SCAN_CONNECTED;
   if (records == NULL || out_count == NULL || out_total == NULL || band > 2)
     return ESP_ERR_INVALID_ARG;
   *out_count = *out_total = 0;
@@ -2281,25 +2285,46 @@ esp_err_t wifi_service_ward_scan(uint8_t band,
     return ESP_ERR_INVALID_STATE;
   esp_err_t err = ESP_ERR_INVALID_STATE;
   wifi_mode_t previous = WIFI_MODE_NULL;
-  bool has_mode = false, is_started = false;
-  if (s_is_active || s_is_connected || s_promiscuous_active || s_hopper_task_handle != NULL)
+  bool has_mode = false, is_started = false, is_borrowed = false;
+  if (s_promiscuous_active || s_hopper_task_handle != NULL || s_companion_ap_lease)
     goto cleanup;
   err = esp_wifi_get_mode(&previous);
   if (err != ESP_OK)
     goto cleanup;
-  has_mode = true;
-  if ((err = esp_wifi_set_mode(WIFI_MODE_STA)) != ESP_OK)
-    goto cleanup;
-  if ((err = esp_wifi_start()) != ESP_OK)
-    goto cleanup;
-  is_started = true;
-  if ((err = esp_wifi_set_band_mode(band_mode_from_selector(band))) != ESP_OK)
-    goto cleanup;
+  is_borrowed =
+      keep_connection && s_is_active && (previous == WIFI_MODE_STA || previous == WIFI_MODE_APSTA);
+  if (is_borrowed) {
+    wifi_band_mode_t mode;
+    err = esp_wifi_get_band_mode(&mode);
+    if (err != ESP_OK)
+      goto cleanup;
+    if (mode != band_mode_from_selector(band)) {
+      err = ESP_ERR_INVALID_STATE;
+      goto cleanup;
+    }
+  } else {
+    if (s_is_active || s_is_connected) {
+      err = ESP_ERR_INVALID_STATE;
+      goto cleanup;
+    }
+    has_mode = true;
+    if ((err = esp_wifi_set_mode(WIFI_MODE_STA)) != ESP_OK)
+      goto cleanup;
+    if ((err = esp_wifi_start()) != ESP_OK)
+      goto cleanup;
+    is_started = true;
+    if ((err = esp_wifi_set_band_mode(band_mode_from_selector(band))) != ESP_OK)
+      goto cleanup;
+  }
   if ((err = esp_wifi_clear_ap_list()) != ESP_OK)
     goto cleanup;
   wifi_scan_config_t config = {.show_hidden = true,
                                .scan_type = WIFI_SCAN_TYPE_PASSIVE,
                                .scan_time.passive = SCAN_ACTIVE_MAX_MS};
+  if (is_borrowed) {
+    config.home_chan_dwell_time = WARD_HOME_DWELL_MS;
+    config.scan_time.passive = WARD_PASSIVE_DWELL_MS;
+  }
   if ((err = esp_wifi_scan_start(&config, true)) != ESP_OK)
     goto cleanup;
   if ((err = esp_wifi_scan_get_ap_num(out_total)) != ESP_OK)
@@ -2307,6 +2332,8 @@ esp_err_t wifi_service_ward_scan(uint8_t band,
   *out_count = SPI_WARD_MAX_RECORDS;
   err = esp_wifi_scan_get_ap_records(out_count, records);
 cleanup:
+  if (is_borrowed)
+    (void)esp_wifi_clear_ap_list();
   if (is_started) {
     (void)esp_wifi_clear_ap_list();
     esp_err_t stopped = esp_wifi_stop();

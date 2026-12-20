@@ -25,6 +25,7 @@
 #include "qm_ui.h"
 #include "quartermaster_service.h"
 #include "quartermaster_preferences.h"
+#include "quartermaster_upload.h"
 #include "ui_chrome.h"
 #include "ui_manager.h"
 #include "ui_metrics.h"
@@ -51,6 +52,22 @@ static qm_ui_palette_t palette(void) {
                            .rule = lv_color_to_u32(current_theme.border_inactive) & 0xffffff,
                            .warning = UI_COL_WARNING};
   return value;
+}
+static bool upload_action(qm_upload_action_t action, uint32_t id, unsigned site) {
+  esp_err_t error =
+      action == QM_UPLOAD_LIST_ACTION ? quartermaster_upload_list(QUARTERMASTER_OWNER_NATIVE, id)
+      : action == QM_UPLOAD_START_ACTION
+          ? quartermaster_upload_start(QUARTERMASTER_OWNER_NATIVE, id, (qm_site_t)site)
+          : quartermaster_upload_cancel(QUARTERMASTER_OWNER_NATIVE);
+  if (error != ESP_OK) {
+    ESP_LOGW(TAG, "Upload control unavailable: %s", esp_err_to_name(error));
+    led_signal_warning();
+    notify(NOTIFY_WARNING, "Log or upload service busy");
+  }
+  qm_upload_view_t view;
+  quartermaster_upload_snapshot(&view);
+  qm_ui_upload_status(&view);
+  return error == ESP_OK;
 }
 static void key_status(void) {
   qm_credentials_status_t status;
@@ -108,6 +125,7 @@ void quartermaster_ui_open(void) {
   qm_ui_configure(&colors, QM_NATIVE_PAGES);
   qm_ui_init(action, false);
   qm_ui_key_handler(key_save);
+  qm_ui_upload_handler(upload_action);
   key_status();
   if (!qm_ui_healthy())
     goto unavailable;
@@ -125,6 +143,7 @@ unavailable:
   ui_input_set_screen_handler(input, NULL);
 }
 void quartermaster_ui_stop(void) {
+  quartermaster_upload_cancel(QUARTERMASTER_OWNER_NATIVE);
   quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_STOP);
   if (s_timer != NULL) {
     lv_timer_delete(s_timer);
@@ -140,6 +159,9 @@ void quartermaster_ui_stop(void) {
 static void refresh(lv_timer_t *timer) {
   (void)timer;
   quartermaster_service_snapshot(&s_view);
+  qm_upload_view_t upload;
+  quartermaster_upload_snapshot(&upload);
+  qm_ui_upload_status(&upload);
   if (s_leaving && !quartermaster_service_active()) {
     s_leaving = false;
     if (s_view.storage_errors != 0) {

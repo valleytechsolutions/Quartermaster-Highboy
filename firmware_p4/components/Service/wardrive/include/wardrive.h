@@ -54,6 +54,7 @@ typedef struct {
 typedef struct {
   uint8_t band;
   uint32_t gps_baud;
+  bool keep_connection;
   void (*on_ap)(const wardrive_capture_ap_t *ap);
   void (*on_nmea)(const uint8_t *bytes, size_t length, uint32_t received_ms);
 } wardrive_capture_config_t;

@@ -107,7 +107,7 @@ static void nmea(const char *body){
 void vTaskDelay(uint32_t delay){
  clock_ms+=delay;assert(++steps<300);
  if(mode==1){
-  if(steps==1)sample();
+  if(steps==1){assert(capture_config.keep_connection);assert(quartermaster_storage_acquire());quartermaster_storage_release();assert(sd_held);sample();}
   if(steps==2){assert(quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_PAUSE)==ESP_OK);sample();}
   if(steps==3){assert(quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_PAUSE)==ESP_OK);}
   if(steps==4){sample();assert(quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE,QUARTERMASTER_QUIET)==ESP_OK);}
@@ -138,6 +138,8 @@ static qm_snapshot_t run(quartermaster_owner_t owner){
  assert(!quartermaster_service_active()&&!sd_held);qm_snapshot_t view;quartermaster_service_snapshot(&view);assert(!view.finishing&&!view.running);return view;
 }
 int main(void){
+ reset();assert(quartermaster_storage_acquire()&&sd_held);assert(quartermaster_storage_acquire());
+ quartermaster_storage_release();assert(sd_held);quartermaster_storage_release();assert(!sd_held);
  reset();mode=1;qm_snapshot_t view=run(QUARTERMASTER_OWNER_NATIVE);
  assert(records==2&&alerts==2&&view.wifi_unique==1&&view.ble_unique==1&&finished==1&&ble_starts==1&&ble_stops==1);
  reset();mode=3;view=run(QUARTERMASTER_OWNER_NATIVE);assert(records==1&&view.ble_unique==0);

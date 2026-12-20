@@ -24,6 +24,7 @@
 #include "esp_timer.h"
 #include "quartermaster_service.h"
 #include "quartermaster_preferences.h"
+#include "quartermaster_upload.h"
 #include "spi_protocol.h"
 
 #define QM_HOST_VERSION       1U
@@ -40,10 +41,52 @@
 #define QM_HOST_SUMMARY       0U
 #define QM_HOST_ALERT_FIRST   1U
 #define QM_HOST_RECENT_FIRST  (QM_HOST_ALERT_FIRST + QM_ALERT_CAPACITY)
-#define QM_HOST_PAGE_COUNT    (QM_HOST_KEYS_PAGE + 1U)
+#define QM_HOST_UPLOAD_PAGE   18U
+#define QM_HOST_PAGE_COUNT    (QM_HOST_UPLOAD_PAGE + 1U)
 #define QM_HOST_US_PER_MS     1000U
 static const char *TAG = "HOST_QUARTERMASTER";
 
+static uint32_t read_u32(const uint8_t *p) {
+  return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static bool upload_json(cJSON *json) {
+  qm_upload_view_t view;
+  quartermaster_upload_snapshot(&view);
+  bool ok = true;
+#define UP_FIELD(name, value) ok = (cJSON_AddNumberToObject(json, name, value) != NULL) && ok
+  UP_FIELD("version", 1);
+  UP_FIELD("busy", view.busy);
+  UP_FIELD("listing", view.listing);
+  UP_FIELD("more", view.more);
+  UP_FIELD("cursor", view.cursor);
+  UP_FIELD("list_error", view.list_error);
+  UP_FIELD("owner", view.owner);
+  UP_FIELD("file_id", view.file_id);
+  UP_FIELD("total", view.total);
+  UP_FIELD("site", view.site);
+  UP_FIELD("state", view.upload.state);
+  UP_FIELD("error", view.upload.error);
+  UP_FIELD("sent", view.upload.sent);
+  UP_FIELD("http", view.upload.http_status);
+#undef UP_FIELD
+  ok = (cJSON_AddStringToObject(json, "receipt", view.upload.receipt) != NULL) && ok;
+  cJSON *logs = cJSON_AddArrayToObject(json, "logs");
+  if (!logs)
+    return false;
+  for (unsigned i = 0; i < view.count; i++) {
+    cJSON *row = cJSON_CreateObject();
+    if (!row)
+      return false;
+    if (!cJSON_AddNumberToObject(row, "id", view.logs[i].id) ||
+        !cJSON_AddNumberToObject(row, "bytes", view.logs[i].bytes) ||
+        !cJSON_AddNumberToObject(row, "modified", view.logs[i].modified) ||
+        !cJSON_AddItemToArray(logs, row)) {
+      cJSON_Delete(row);
+      return false;
+    }
+  }
+  return ok;
+}
 static bool observation_json(cJSON *json, const qm_observation_t *observation) {
   char address[18];
   snprintf(address,
@@ -125,18 +168,30 @@ uint8_t host_quartermaster_handle(uint16_t command,
       capacity < QM_HOST_REPLY_BYTES)
     return SPI_STATUS_INVALID_ARG;
   bool key_write = command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] == QM_HOST_KEY_SET;
+  bool upload_control =
+      command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] >= 6 && payload[0] <= 8;
+  if (upload_control && length != (payload[0] == 6 ? 5 : payload[0] == 7 ? 6 : 1))
+    return SPI_STATUS_INVALID_ARG;
   if (key_write) {
     if (length < QM_HOST_KEY_HEADER || length > QM_HOST_KEY_HEADER + QM_KEY_MAX_BYTES ||
         !qm_credentials_valid((qm_credential_t)payload[1],
                               (const char *)payload + QM_HOST_KEY_HEADER,
                               length - QM_HOST_KEY_HEADER))
       return SPI_STATUS_INVALID_ARG;
-  } else if (length != QM_HOST_PAYLOAD_BYTES)
+  } else if (!upload_control && length != QM_HOST_PAYLOAD_BYTES)
     return SPI_STATUS_INVALID_ARG;
   uint8_t page = QM_HOST_SUMMARY;
   if (command == SPI_ID_HOST_QUARTERMASTER_CONTROL) {
     esp_err_t error = ESP_ERR_INVALID_ARG;
-    if (key_write) {
+    if (upload_control) {
+      page = QM_HOST_UPLOAD_PAGE;
+      error = payload[0] == 6
+                  ? quartermaster_upload_list(QUARTERMASTER_OWNER_COMPANION, read_u32(payload + 1))
+              : payload[0] == 7 ? quartermaster_upload_start(QUARTERMASTER_OWNER_COMPANION,
+                                                             read_u32(payload + 2),
+                                                             (qm_site_t)payload[1])
+                                : quartermaster_upload_cancel(QUARTERMASTER_OWNER_COMPANION);
+    } else if (key_write) {
       error = quartermaster_preferences_set((qm_credential_t)payload[1],
                                             (const char *)payload + QM_HOST_KEY_HEADER,
                                             length - QM_HOST_KEY_HEADER);
@@ -157,6 +212,7 @@ uint8_t host_quartermaster_handle(uint16_t command,
   } else
     return SPI_STATUS_UNSUPPORTED;
   quartermaster_service_keepalive();
+  quartermaster_upload_keepalive();
   qm_snapshot_t *view = heap_caps_malloc(sizeof(*view), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   cJSON *json = cJSON_CreateObject();
   if (view == NULL || json == NULL) {
@@ -167,7 +223,9 @@ uint8_t host_quartermaster_handle(uint16_t command,
   }
   quartermaster_service_snapshot(view);
   bool ok = true;
-  if (page == QM_HOST_KEYS_PAGE) {
+  if (page == QM_HOST_UPLOAD_PAGE) {
+    ok = upload_json(json);
+  } else if (page == QM_HOST_KEYS_PAGE) {
     qm_credentials_status_t status;
     if (quartermaster_preferences_status(&status) != ESP_OK) {
       free(view);
@@ -178,7 +236,7 @@ uint8_t host_quartermaster_handle(uint16_t command,
          cJSON_AddNumberToObject(json, "present", status.present) != NULL &&
          cJSON_AddNumberToObject(json, "available", status.available) != NULL &&
          cJSON_AddNumberToObject(json, "sites", qm_credentials_sites(status.present)) != NULL &&
-         cJSON_AddBoolToObject(json, "upload_supported", false) != NULL;
+         cJSON_AddBoolToObject(json, "upload_supported", true) != NULL;
   } else if (page == QM_HOST_SUMMARY)
     ok = summary(json, view);
   else if (page < QM_HOST_RECENT_FIRST) {

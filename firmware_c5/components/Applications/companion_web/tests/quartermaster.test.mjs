@@ -34,14 +34,14 @@ test('Quartermaster routes controls and paging through the common transport',asy
  await client.status();
  assert.deepEqual(calls,[[0,0x8b,0],[0,0x8b,1],[0,0x8b,2],[0,0x8b,3],[0,0x8b,4],[0,0x8c,0]]);
  await assert.rejects(client.control('invalid'));
- await assert.rejects(client.status(18));
+ await assert.rejects(client.status(19));
 });
 
 class Element extends EventTarget {
- constructor(){super();this.nodes=new Map();this.classList={toggle(){}};this.textContent='';}
+ constructor(){super();this.nodes=new Map();this.children=[];this.classList={toggle(){}};this.textContent='';}
  querySelector(selector){if(!this.nodes.has(selector))this.nodes.set(selector,new Element());return this.nodes.get(selector);}
  close(){this.closed=true;this.dispatchEvent(new Event('close'));}
- showModal(){} remove(){} replaceChildren(){} append(){}
+ showModal(){} remove(){} replaceChildren(){this.children=[];} append(item){this.children.push(item);} setAttribute(name,value){this[name]=value;}
 }
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 async function modal({owner=1,active=1,disconnect=false,saveFailure=false}={}){
@@ -90,7 +90,7 @@ test('keys are validated, sent through the shared route and never returned',asyn
  await client.setKey(1,'');assert.deepEqual(last,[0,0x8b,5,1]);
  for(const [field,value] of [[4,'key'],[0,'bad:name'],[1,'bad\nkey'],[2,'x'.repeat(257)]])await assert.rejects(client.setKey(field,value));
  assert.throws(()=>parseQuartermaster(encode({...status,token:'must-not-return'}),17));
- assert.throws(()=>parseQuartermaster(encode({...status,upload_supported:true}),17));
+ assert.equal(parseQuartermaster(encode({...status,upload_supported:true}),17).upload_supported,true);
  const failed=createQuartermasterClient({command:async(_c,_o,payload)=>{payloadRef=payload;throw Error('offline');}});
  await assert.rejects(failed.setKey(2,'fixture-key'));assert.ok(payloadRef.every(byte=>byte===0));
 });
@@ -159,5 +159,41 @@ test('unavailable key storage does not freeze live drive status',async()=>{
   assert.match(dialog.querySelector('[data-key-status]').textContent,/unavailable/);
   assert.equal(dialog.querySelector('[data-key-save]').disabled,true);
   dialog.querySelector('[data-close]').onclick();await done;
+ }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
+});
+
+
+const uploadState={version:1,busy:0,listing:0,more:0,cursor:0,list_error:0,owner:1,file_id:0,total:0,site:0,state:0,error:0,sent:0,http:0,receipt:'',logs:[{id:0x12345678,bytes:1024,modified:1800000000}]};
+test('saved-log upload contract validates limits and encodes list/start/cancel',async()=>{
+ const calls=[];const client=createQuartermasterClient({command:async(c,o,p)=>{calls.push([c,o,...p]);return encode(uploadState);}});
+ await client.upload('list',0x12345678);await client.upload('start',0x12345678,2);await client.upload('cancel');
+ assert.deepEqual(calls,[[0,0x8b,6,0x78,0x56,0x34,0x12],[0,0x8b,7,2,0x78,0x56,0x34,0x12],[0,0x8b,8]]);
+ for(const change of [{sent:1,total:0},{site:3},{receipt:'<b>'},{http:20},{logs:Array(5).fill(uploadState.logs[0])},{state:9},{error:99}])assert.throws(()=>parseQuartermaster(encode({...uploadState,...change}),18));
+ for(const args of [['bad'],['start',-1,0],['start',1,3]])await assert.rejects(client.upload(...args));
+});
+test('Companion selects a saved log, confirms upload, keeps live drive status and cancels only its upload',async()=>{
+ const previous=globalThis.document,dialog=new Element(),waiters=[],commands=[];
+ globalThis.document={createElement:name=>name==='dialog'?dialog:new Element(),body:{append(){}}};
+ let upload={...uploadState},failStatus=false,observations=10;
+ const link=new EventTarget();link.command=async(_c,op,payload)=>{
+  commands.push([op,...payload]);
+  if(op===0x8b&&payload[0]===7)upload={...upload,busy:1,state:3,total:1024,sent:512,site:payload[1],file_id:0x12345678};
+  if(op===0x8b&&payload[0]===8)upload={...upload,busy:0,state:8};
+  if((op===0x8c&&payload[0]===18)||(op===0x8b&&payload[0]>=6)){if(failStatus)throw Error('offline');return encode(upload);}
+  if(op===0x8c&&payload[0]===17)return encode({version:1,present:15,available:1,sites:3,upload_supported:true});
+  return encode({...state,active:1,running:1,owner:0,observations:observations++,wifi_unique:observations});
+ };
+ try{
+  const done=showQuartermaster(link,{wait:()=>new Promise(resolve=>waiters.push(resolve))});await turn();
+  dialog.querySelector('[data-nav="Logs"]').onclick();
+  dialog.querySelector('[data-logs]').children[0].onclick();dialog.querySelector('[data-upload-site]').value='2';
+  await dialog.querySelector('[data-upload-start]').onclick();assert.ok(!commands.some(([op,a])=>op===0x8b&&a===7));
+  await dialog.querySelector('[data-upload-start]').onclick();assert.ok(commands.some(([op,a,site])=>op===0x8b&&a===7&&site===2));
+  assert.equal(dialog.querySelector('[data-upload-progress]').value,50);
+  dialog.querySelector('[data-home-back]').onclick();failStatus=true;
+  const previousCounts=dialog.querySelector('[data-counts]').textContent;for(const resolve of waiters.splice(0))resolve();await turn();
+  assert.notEqual(dialog.querySelector('[data-counts]').textContent,previousCounts);assert.match(dialog.querySelector('[data-upload-error]').textContent,/remains live/);
+  failStatus=false;await dialog.querySelector('[data-upload-cancel]').onclick();assert.equal(upload.state,8);
+  assert.ok(commands.every(([op,a])=>op!==0x8b||a>=6));dialog.querySelector('[data-close]').onclick();await done;
  }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
 });

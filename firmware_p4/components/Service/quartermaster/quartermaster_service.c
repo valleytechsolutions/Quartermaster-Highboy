@@ -82,6 +82,21 @@ static uint32_t s_baud = 9600U;
 static bool s_baud_selected;
 static const uint32_t BAUDS[QM_STOCK_BAUD_COUNT] = {4800, 9600, 19200, 38400, 57600, 115200};
 
+static unsigned s_storage_users;
+bool quartermaster_storage_acquire(void) {
+  portENTER_CRITICAL(&s_lock);
+  bool ok = s_storage_users > 0 || vfs_sdcard_try_acquire();
+  if (ok)
+    s_storage_users++;
+  portEXIT_CRITICAL(&s_lock);
+  return ok;
+}
+void quartermaster_storage_release(void) {
+  portENTER_CRITICAL(&s_lock);
+  if (s_storage_users && !--s_storage_users)
+    vfs_sdcard_release();
+  portEXIT_CRITICAL(&s_lock);
+}
 static void worker(void *argument);
 static uint32_t millis(void) {
   return (uint32_t)(esp_timer_get_time() / QM_STOCK_US_PER_MS);
@@ -280,7 +295,7 @@ static void worker(void *argument) {
   qm_config_t config;
   qm_config_defaults(&config);
   qm_core_init(core, &config);
-  has_sd = vfs_sdcard_try_acquire();
+  has_sd = quartermaster_storage_acquire();
   if (!has_sd || !vfs_sdcard_is_mounted() || usb_msc_get_state() != USB_MSC_IDLE) {
     error = ESP_ERR_INVALID_STATE;
     goto cleanup;
@@ -312,8 +327,11 @@ static void worker(void *argument) {
   portENTER_CRITICAL(&s_lock);
   s_queue = queue;
   portEXIT_CRITICAL(&s_lock);
-  wardrive_capture_config_t capture = {
-      .band = SPI_WIFI_BAND_DUAL, .gps_baud = config.gps_baud, .on_ap = on_ap, .on_nmea = on_nmea};
+  wardrive_capture_config_t capture = {.band = SPI_WIFI_BAND_DUAL,
+                                       .keep_connection = true,
+                                       .gps_baud = config.gps_baud,
+                                       .on_ap = on_ap,
+                                       .on_nmea = on_nmea};
   error = wardrive_capture_start(&capture);
   if (error != ESP_OK)
     goto cleanup;
@@ -486,7 +504,7 @@ cleanup:
   free(queue_bytes);
   free(core);
   if (has_sd)
-    vfs_sdcard_release();
+    quartermaster_storage_release();
   atomic_store(&s_active, false);
   vTaskDeleteWithCaps(NULL);
 }

@@ -29,8 +29,9 @@ esp_err_t nvs_open(const char *name,int mode,nvs_handle_t *handle){
  memcpy(draft,saved,sizeof(draft));*handle=mode+1;return ESP_OK;
 }
 esp_err_t nvs_get_str(nvs_handle_t handle,const char *name,char *value,size_t *length){
- assert(handle==1&&value==NULL);unsigned i=field(name);
+ assert(handle==1);unsigned i=field(name);
  if(!saved[i][0])return ESP_ERR_NVS_NOT_FOUND;
+ if(value){assert(*length>=strlen(saved[i])+1);strcpy(value,saved[i]);}
  *length=strlen(saved[i])+1;return ESP_OK;
 }
 esp_err_t nvs_set_str(nvs_handle_t handle,const char *name,const char *value){assert(handle==2);strcpy(draft[field(name)],value);return ESP_OK;}
@@ -44,6 +45,9 @@ int main(void){
  assert(quartermaster_preferences_status(&status)==ESP_OK&&status.available&&!status.present);
  for(unsigned i=0;i<4;i++)assert(quartermaster_preferences_set((qm_credential_t)i,"fixture-key",11)==ESP_OK);
  assert(quartermaster_preferences_status(&status)==ESP_OK&&status.present==15&&qm_credentials_sites(status.present)==3);
+ char private_value[QM_KEY_MAX_BYTES+1];
+ assert(quartermaster_preferences_read(QM_KEY_WIGLE_TOKEN,private_value,sizeof(private_value))==ESP_OK&&!strcmp(private_value,"fixture-key"));
+ qm_credentials_wipe(private_value,sizeof(private_value));
  unsigned before=opens;
  assert(quartermaster_preferences_set(QM_KEY_WIGLE_TOKEN,"bad\nkey",7)==ESP_ERR_INVALID_ARG);
  assert(quartermaster_preferences_set(QM_KEY_WIGLE_TOKEN,"bad\0key",7)==ESP_ERR_INVALID_ARG);
@@ -58,6 +62,9 @@ int main(void){
  commit_failure=false;
  assert(quartermaster_preferences_set(QM_KEY_WIGLE_TOKEN,"",0)==ESP_OK);
  assert(quartermaster_preferences_status(&status)==ESP_OK&&status.present==13&&qm_credentials_sites(status.present)==2);
+ memset(private_value,'x',sizeof(private_value));
+ assert(quartermaster_preferences_read(QM_KEY_WIGLE_TOKEN,private_value,sizeof(private_value))==ESP_ERR_NVS_NOT_FOUND);
+ for(unsigned i=0;i<sizeof(private_value);i++)assert(!private_value[i]);
  open_failure=true;
  assert(quartermaster_preferences_status(&status)==ESP_FAIL&&!status.available&&!status.present);
  assert(quartermaster_preferences_set(QM_KEY_WDGWARS,"replacement",11)==ESP_FAIL);

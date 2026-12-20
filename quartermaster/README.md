@@ -39,8 +39,12 @@ Settings → Keys supports WiGLE API Name/Token, WDGWars and Wardrift fields.
 Use synthetic values: this simulator only keeps set/unset flags for the run.
 Type or paste with Ctrl+V, use Backspace, and Ctrl+Enter saves; Escape discards.
 The on-screen keyboard supports device-style arrow/OK entry too. Saved values
-are masked and are never included in session exports. Actual uploads and online
-key testing remain unimplemented and are labeled accordingly.
+are masked and are never included in session exports. On hardware, Logs sends
+selected completed sessions using these keys. The desktop simulator performs no
+network requests: F1 selects simulated success, F2 rejected credentials, F3 rate
+limit, F4 no connection and F5 an invalid service reply for the next upload.
+Save a drive, start another, then browse Logs and upload the earlier session to
+test navigation, progress, errors and cancellation while capture continues.
 The title labels the data as simulated; it never scans computer radios.
 
 To build on Windows:
@@ -59,12 +63,14 @@ packages and `cmake -S quartermaster/sim -B quartermaster/sim/build
 
 `--headless --stock --home-exercise --output sessions` checks all eight home
 destinations while capturing, alerts, keys, removal/cancel and save.
+`--headless --upload-exercise --output sessions` checks saved-file selection,
+three provider receipts and four error paths plus cancellation during capture.
 `--headless --stock --exercise --output sessions` exercises drive controls and
 save/cancel. `--headless --stock --demo --gps-lost --run-ms 10000` exercises
 unlocated recording. `tools/check_exports.py` independently parses saved files.
 `--demo --stock --view home --snapshot image.bmp --run-ms 8000` captures Home.
 `--view` also accepts wardrive, devices, recon, hardware, settings, logs, radio,
-stats, node, keys and key-editor. `--demo` starts a drive after boot; without it, use the menu.
+stats, node, keys, key-editor and upload. `--demo` starts a drive after boot; without it, use the menu.
 Legacy `--radio-demo` / `--radio-exercise` cannot be combined with `--stock`.
 
 | Home | Settings |
