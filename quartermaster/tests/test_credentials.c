@@ -18,13 +18,13 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-static char saved[4][QM_KEY_MAX_BYTES+1],draft[4][QM_KEY_MAX_BYTES+1];
+static char saved[5][QM_KEY_MAX_BYTES+1],draft[5][QM_KEY_MAX_BYTES+1];
 static bool missing=true,open_failure,commit_failure;
 static unsigned opens,successes,failures;
-static const char *names[]={"wigle_name","wigle_token","wdgwars","wardrift"};
-static unsigned field(const char *name){for(unsigned i=0;i<4;i++)if(!strcmp(name,names[i]))return i;assert(false);return 0;}
+static const char *names[]={"wigle_name","wigle_token","wdgwars","wardrift","theme"};
+static unsigned field(const char *name){for(unsigned i=0;i<5;i++)if(!strcmp(name,names[i]))return i;assert(false);return 0;}
 esp_err_t nvs_open(const char *name,int mode,nvs_handle_t *handle){
- assert(!strcmp(name,"qm_keys"));opens++;if(open_failure)return ESP_FAIL;
+ assert(!strcmp(name,"qm_keys") || !strcmp(name,"qm_prefs"));opens++;if(open_failure)return ESP_FAIL;
  if(mode==NVS_READONLY&&missing)return ESP_ERR_NVS_NOT_FOUND;
  memcpy(draft,saved,sizeof(draft));*handle=mode+1;return ESP_OK;
 }
@@ -69,6 +69,16 @@ int main(void){
  assert(quartermaster_preferences_status(&status)==ESP_FAIL&&!status.available&&!status.present);
  assert(quartermaster_preferences_set(QM_KEY_WDGWARS,"replacement",11)==ESP_FAIL);
  assert(successes==6&&failures==2);
+ open_failure=false;
+ assert(quartermaster_preferences_theme()==QM_THEME_SYSTEM);
+ for(unsigned t=0;t<QM_THEME_COUNT;t++) {
+   assert(quartermaster_preferences_set_theme(t)==ESP_OK);
+   assert(quartermaster_preferences_theme()==t && saved[4][0]=='0'+t);
+ }
+ commit_failure=true;
+ assert(quartermaster_preferences_set_theme(QM_THEME_LIGHT)==ESP_FAIL);
+ assert(quartermaster_preferences_theme()==QM_THEME_WDGWARS && saved[4][0]=='4');
+ assert(quartermaster_preferences_set_theme(QM_THEME_COUNT)==ESP_ERR_INVALID_ARG);
  qm_credentials_wipe(maximum,sizeof(maximum));for(unsigned i=0;i<sizeof(maximum);i++)assert(maximum[i]==0);
  puts("PASS: persistent credential adapter, masked status, independent fields, limits, control-byte rejection, remove, open/commit failures and buffer clearing");
 }

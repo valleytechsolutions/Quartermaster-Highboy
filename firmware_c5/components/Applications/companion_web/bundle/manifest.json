@@ -89,7 +89,8 @@
     "src/port_scanner_dialog.mjs": "cc5d15a62a74a91919f2799f80c4fab866b007954e5f94db9fc68cadfc86406a",
     "src/power_registers.mjs": "c04865bbe2f05d64577894a281d0335bf7a27652142cf9976ab226a0a27a352e",
     "src/protocol.mjs": "1fb3f39a07b18a60162bb07540d0c9b31cbbeb7c739ad9bcacf775c8e65aaa85",
-    "src/quartermaster.mjs": "2e836089060bb88b70a088df957e208a9eb6d65ba975cfa5e274ae1a23d0ccbf",
+    "src/quartermaster.mjs": "04017a77aa320d64891cb012e12c706d14e9562bcdb09ec0278fd55258723e8a",
+    "src/quartermaster_logos.mjs": "3ba5cb532f6307c9bd2e03e692b922c88032b308718e168eeead520eefa59be5",
     "src/radios.mjs": "2aed39f9d9131fbd8f09a557da9c1ab77a896de0a419478ed676ab78a9234d28",
     "src/radio_survey.mjs": "a687bcec8baefd7aaae04b12e3d1997fac3cc78b9bcfdf460f37b8c87ea80bfa",
     "src/recorder.mjs": "909b41865c96476794a2691a940f6ddf06a329bc73cb876614755a19646ee3a1",
@@ -131,6 +132,6 @@
   "outputs": {
     "companion.html.gz": "6eaf822f2f3ba512e38ae0844de555c0993c99d19db0de7afa8d1bc10b8393ac",
     "companion.css.gz": "e555d17285c75f9eca61e465bf9764ed0ece0a6c25840e3ec8e999da6593657d",
-    "companion.js.gz": "fd40184fad02beb7c249f7f6e60f30e1990fb0d5b18bcffc36ab9ec6f44863ee"
+    "companion.js.gz": "e8dfd77e8a102a200d7905bdd144c732850e502effa4308144b9515eea803f49"
   }
 }

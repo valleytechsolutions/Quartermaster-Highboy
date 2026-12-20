@@ -34,11 +34,11 @@ test('Quartermaster routes controls and paging through the common transport',asy
  await client.status();
  assert.deepEqual(calls,[[0,0x8b,0],[0,0x8b,1],[0,0x8b,2],[0,0x8b,3],[0,0x8b,4],[0,0x8c,0]]);
  await assert.rejects(client.control('invalid'));
- await assert.rejects(client.status(41));
+ await assert.rejects(client.status(43));
 });
 
 class Element extends EventTarget {
- constructor(){super();this.nodes=new Map();this.style={};this.children=[];this.classList={toggle(){}};this.textContent='';}
+ constructor(){super();this.nodes=new Map();this.style={setProperty(key,value){this[key]=value;},removeProperty(key){delete this[key];}};this.dataset={};this.children=[];this.classList={toggle(){}};this.textContent='';}
  querySelector(selector){if(!this.nodes.has(selector))this.nodes.set(selector,new Element());return this.nodes.get(selector);}
  close(){this.closed=true;this.dispatchEvent(new Event('close'));}
  showModal(){} remove(){} replaceChildren(){this.children=[];} append(item){this.children.push(item);} setAttribute(name,value){this[name]=value;}
@@ -217,7 +217,7 @@ test('receiver commands use the shared Host Link route with strict action bounds
  const calls=[];const client=createQuartermasterClient({command:async(category,operation,payload)=>{calls.push([category,operation,...payload]);return encode(payload[0]===9&&payload[1]>=3?sdr:lora);}});
  for(let action=0;action<11;action++)await client.radio(action);await client.stopRadios();
  assert.deepEqual(calls[3],[0,0x8b,9,3]);assert.deepEqual(calls[11],[0,0x8b,10]);
- await assert.rejects(client.radio(11));await assert.rejects(client.radio(-1));await assert.rejects(client.status(41));
+ await assert.rejects(client.radio(11));await assert.rejects(client.radio(-1));await assert.rejects(client.status(43));
 });
 test('receiver navigation, stop ownership and disconnect leave drive polling available',async()=>{
  const previous=globalThis.document,dialog=new Element(),calls=[],waiters=[];
@@ -239,5 +239,40 @@ test('receiver navigation, stop ownership and disconnect leave drive polling ava
   dialog.querySelector('[data-close]').onclick();assert.ok(!dialog.closed);
   for(const resolve of waiters.splice(0))resolve();await turn();await done;
   assert.ok(calls.some(call=>call[0]===0x8b&&call[1]===10));assert.ok(!calls.some(call=>call[0]===0x8b&&call[1]===1));
+ }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
+});
+
+test('theme and node controls share strict Host Link contracts',async()=>{
+ const theme={version:1,theme:2,name:'Light'};
+ const node={version:1,kind:0,state:2,active:1,owner:1,channel:0,pending:0,observed:1,sent:0,persisted:0,rejected:0,dropped:0,invalid:0,radio_errors:0,message:'Choose core',cores:[{address:'02:00:00:00:00:01',rssi:-45}]};
+ assert.deepEqual(parseQuartermaster(encode(theme),41),theme);
+ assert.throws(()=>parseQuartermaster(encode({...theme,theme:5}),41));
+ assert.deepEqual(parseQuartermaster(encode(node),42),node);
+ assert.throws(()=>parseQuartermaster(encode({...node,pending:9}),42));
+ assert.throws(()=>parseQuartermaster(encode({...node,cores:Array(5).fill(node.cores[0])}),42));
+ const calls=[],client=createQuartermasterClient({command:async(cat,op,payload)=>{calls.push([cat,op,...payload]);return encode(payload[0]===11?theme:node);}});
+ await client.theme(2);await client.node(0,0);await client.node(2,0);await client.node(1,0);
+ assert.deepEqual(calls,[[0,0x8b,11,2],[0,0x8b,12,0,0],[0,0x8b,12,2,0],[0,0x8b,12,1,0]]);
+ await assert.rejects(client.theme(5));await assert.rejects(client.node(2,4));await assert.rejects(client.node(1,1));
+});
+
+test('theme choice recolors the live Companion dialog without stopping a drive',async()=>{
+ const previous=globalThis.document,dialog=new Element(),waiters=[],calls=[];let theme=1;
+ globalThis.document={createElement:()=>dialog,body:{append(){}}};
+ const link=new EventTarget();link.command=async(_category,op,payload)=>{
+  calls.push([op,...payload]);
+  if(op===0x8b&&payload[0]===11){theme=payload[1];return encode({version:1,theme,name:['Follow system','Dark','Light','BWM','WDGWars'][theme]});}
+  if(op===0x8c&&payload[0]===41)return encode({version:1,theme,name:['Follow system','Dark','Light','BWM','WDGWars'][theme]});
+  if(op===0x8c&&payload[0]===17)return encode({version:1,present:0,available:1,sites:0,upload_supported:true});
+  return encode({...state,active:1,running:1,owner:0});
+ };
+ try{
+  const done=showQuartermaster(link,{wait:()=>new Promise(resolve=>waiters.push(resolve))});await turn();
+  assert.equal(dialog.style['--qm-bg'],'#04070a');
+  dialog.querySelector('[data-nav="Settings"]').onclick();dialog.querySelector('[data-theme]').value='2';
+  await dialog.querySelector('[data-theme-save]').onclick();assert.equal(dialog.style['--qm-bg'],'#f6f7f4');assert.equal(dialog.dataset.qmTheme,'2');
+  dialog.querySelector('[data-theme]').value='0';await dialog.querySelector('[data-theme-save]').onclick();assert.equal(dialog.style['--qm-bg'],undefined);
+  assert.ok(calls.every(([op,action])=>op!==0x8b||action===11));
+  dialog.querySelector('[data-close]').onclick();await done;
  }finally{globalThis.document=previous;for(const resolve of waiters)resolve();}
 });

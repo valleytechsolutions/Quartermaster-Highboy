@@ -64,6 +64,10 @@ wifi_service_known_forget_status(uint32_t ticket, bool *out_pending, esp_err_t *
  * @brief Initialize the Wi-Fi subsystem.
  */
 void wifi_service_init(void);
+/* Dedicated node lease: caller worker retains the Wi-Fi mutex until checked end. */
+esp_err_t wifi_service_node_begin(void);
+esp_err_t wifi_service_node_end(void);
+bool wifi_service_node_reserved(void);
 
 /**
  * @brief Deinitialize the Wi-Fi subsystem and release resources.

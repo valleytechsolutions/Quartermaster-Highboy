@@ -23,6 +23,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "quartermaster_node.h"
+static qm_node_view_t node_view={.version=1,.owner=2};
+void quartermaster_node_snapshot(qm_node_view_t *out){*out=node_view;}
+esp_err_t quartermaster_node_control(quartermaster_owner_t owner,unsigned action,unsigned value){
+ (void)owner;(void)action;return value==QM_NODE_BISCUIT?ESP_ERR_NOT_SUPPORTED:ESP_OK;
+}
+void quartermaster_node_cancel(quartermaster_owner_t owner){(void)owner;}
+void quartermaster_node_keepalive(void){}
 static void (*pending_worker)(void *);
 static void (*ble_callback)(const uint8_t *,uint8_t);
 static wardrive_capture_config_t capture_config;

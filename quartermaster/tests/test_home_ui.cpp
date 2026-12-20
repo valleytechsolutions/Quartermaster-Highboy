@@ -36,6 +36,7 @@ static bool key_save(qm_credential_t field,const char *value,size_t length){
  if(length)keys.present|=1U<<field;else keys.present&=~(1U<<field);saved++;
  qm_ui_credentials(&keys);return true;
 }
+static bool theme_save(unsigned theme){qm_ui_palette_t p={};if(theme)assert(qm_theme_palette(theme,&p));else p={0,0x111111,0xffff00,0xffffff,0xaaaaaa,0x444444,0xff8800};qm_ui_retheme(&p);return !fail_save;}
 static void action(qm_action_t value){
  if(value==QM_ACTION_START)qm_core_start(&core,100);
  else if(value==QM_ACTION_STOP){stops++;qm_core_stop(&core);}
@@ -113,6 +114,20 @@ int main(){
  assert(contains(lv_screen_active(),"Stop SDR to edit"));observe(12);assert(core.view.running&&stops==0);
  qm_ui_key(QM_KEY_BACK);assert(qm_ui_page()==QM_PAGE_SDR);
  qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_key(QM_KEY_BACK);assert(qm_ui_is_home());
+ qm_ui_theme_handler(theme_save);qm_ui_open_page(QM_PAGE_SETTINGS);update(12010);
+ for(unsigned i=0;i<4;i++)qm_ui_key(QM_KEY_DOWN);
+ update(12020);assert(contains(lv_screen_active(),"Theme"));qm_ui_key(QM_KEY_OK);assert(qm_ui_page()==QM_PAGE_THEMES);
+ for(unsigned theme=0;theme<QM_THEME_COUNT;theme++){
+   qm_ui_key(QM_KEY_OK);update(12030+theme);assert(contains(lv_screen_active(),"Selected"));
+   observe(20+theme);assert(core.view.running&&stops==0);qm_ui_key(QM_KEY_DOWN);
+ }
+ fail_save=true;qm_ui_key(QM_KEY_OK);update(12050);assert(contains(lv_screen_active(),"Could not save"));fail_save=false;
+ qm_ui_open_page(QM_PAGE_NODE);update(12060);assert(contains(lv_screen_active(),"JCMK Wardriver")&&contains(lv_screen_active(),"Biscuit node"));
+ qm_ui_key(QM_KEY_DOWN);qm_ui_key(QM_KEY_OK);update(12070);assert(contains(lv_screen_active(),"Compatibility pending"));
+ qm_ui_key(QM_KEY_BACK);qm_ui_key(QM_KEY_UP);qm_ui_key(QM_KEY_OK);
+ qm_node_view_t node={};node.state=QM_NODE_CHOOSE;node.count=4;
+ for(unsigned i=0;i<4;i++){node.candidates[i][0]=2;node.candidates[i][5]=i;}
+ qm_ui_node_status(&node);update(12080);assert(contains(lv_screen_active(),"02:00:00:00:00:03"));
  qm_ui_open_page(QM_PAGE_HOME);qm_ui_request_stop();update(12000);assert(qm_ui_confirming());
  qm_ui_key(QM_KEY_BACK);assert(core.view.running&&stops==0);qm_ui_request_stop();qm_ui_key(QM_KEY_OK);assert(!core.view.running&&stops==1);
  qm_ui_deinit();puts("PASS: eight native home destinations, live recording/alerts across navigation, label bounds, key redaction/save failure/cancel/removal/limits, explicit stop");

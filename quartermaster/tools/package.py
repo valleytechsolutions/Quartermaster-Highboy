@@ -52,7 +52,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for name in ('quartermaster_highboy_sim.exe', 'SDL2.dll'):
         copy(ROOT/'sim/build'/name, output/'simulator'/name)
-    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui', 'upload', 'upload_http', 'upload_worker', 'stock_radio')
+    tests = ('core', 'alert_reference', 'radio', 'ui', 'stock_service', 'stock_ui', 'stock_host', 'credentials', 'home_ui', 'upload', 'upload_http', 'upload_worker', 'stock_radio', 'node', 'node_worker', 'node_radio')
     for name in tests:
         copy(ROOT/'sim/build'/f'qm_{name}_tests.exe', output/'verification'/f'qm_{name}_tests.exe')
     targets = {}
@@ -74,7 +74,7 @@ def main():
     copy(ROOT/'stock-tests.log', output/'verification/native-tests.log')
     for name in ('stock-web-tests.log', 'stock-exports.log'):
         copy(ROOT/name, output/'verification'/name)
-    for name in ('VALIDATION.md', 'UPSTREAM.md', 'ALERTS.md', 'THIRD_PARTY.md', 'ADSB.md'):
+    for name in ('VALIDATION.md', 'UPSTREAM.md', 'ALERTS.md', 'THIRD_PARTY.md', 'ADSB.md', 'THEMES-NODES.md'):
         copy(ROOT/'docs'/name, output/'documentation'/name)
     copy(REPO/'docs/quartermaster/README.md', output/'documentation/app-guide.md')
     copy(REPO/'docs/host_link/quartermaster-commands.md', output/'documentation/companion-contract.md')

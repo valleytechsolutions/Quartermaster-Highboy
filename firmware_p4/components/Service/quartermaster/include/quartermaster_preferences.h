@@ -17,10 +17,13 @@
 #define QUARTERMASTER_PREFERENCES_H
 #include "esp_err.h"
 #include "qm_credentials.h"
+#include "qm_theme.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 // Internal uploader access; never expose values through UI or Host Link.
+unsigned quartermaster_preferences_theme(void);
+esp_err_t quartermaster_preferences_set_theme(unsigned theme);
 esp_err_t quartermaster_preferences_read(qm_credential_t field, char *out, size_t capacity);
 esp_err_t quartermaster_preferences_status(qm_credentials_status_t *out_status);
 esp_err_t quartermaster_preferences_set(qm_credential_t field, const char *value, size_t length);

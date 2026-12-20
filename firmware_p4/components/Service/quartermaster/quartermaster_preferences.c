@@ -16,6 +16,7 @@
 #include "quartermaster_preferences.h"
 
 #include <string.h>
+#include <stdatomic.h>
 #include "esp_log.h"
 #include "nvs.h"
 #include "led_control.h"
@@ -96,6 +97,47 @@ esp_err_t quartermaster_preferences_set(qm_credential_t field, const char *value
     led_signal_info();
   } else {
     ESP_LOGE(TAG, "Cannot save upload credential: %s", esp_err_to_name(error));
+    led_signal_error();
+  }
+  return error;
+}
+
+static atomic_uint s_theme = QM_THEME_COUNT;
+unsigned quartermaster_preferences_theme(void) {
+  unsigned theme = atomic_load(&s_theme);
+  if (theme < QM_THEME_COUNT)
+    return theme;
+  nvs_handle_t handle;
+  theme = QM_THEME_SYSTEM;
+  if (nvs_open("qm_prefs", NVS_READONLY, &handle) == ESP_OK) {
+    char value[2] = {0};
+    size_t length = sizeof(value);
+    if (nvs_get_str(handle, "theme", value, &length) == ESP_OK && length == 2 && value[0] >= '0' &&
+        value[0] < '0' + QM_THEME_COUNT && value[1] == 0)
+      theme = (unsigned)(value[0] - '0');
+    nvs_close(handle);
+  }
+  unsigned expected = QM_THEME_COUNT;
+  atomic_compare_exchange_strong(&s_theme, &expected, theme);
+  return atomic_load(&s_theme);
+}
+esp_err_t quartermaster_preferences_set_theme(unsigned theme) {
+  if (theme >= QM_THEME_COUNT)
+    return ESP_ERR_INVALID_ARG;
+  nvs_handle_t handle;
+  esp_err_t error = nvs_open("qm_prefs", NVS_READWRITE, &handle);
+  if (error == ESP_OK) {
+    const char value[] = {(char)('0' + theme), 0};
+    error = nvs_set_str(handle, "theme", value);
+    if (error == ESP_OK)
+      error = nvs_commit(handle);
+    nvs_close(handle);
+  }
+  if (error == ESP_OK) {
+    atomic_store(&s_theme, theme);
+    led_signal_info();
+  } else {
+    ESP_LOGE(TAG, "Cannot save theme: %s", esp_err_to_name(error));
     led_signal_error();
   }
   return error;

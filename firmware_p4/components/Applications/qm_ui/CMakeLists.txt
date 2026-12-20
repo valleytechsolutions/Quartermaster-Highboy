@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
-idf_component_register(SRCS "qm_ui.c" "qm_assets.c" INCLUDE_DIRS "include" REQUIRES qm_core lvgl__lvgl)
+idf_component_register(SRCS "qm_ui.c" "qm_assets.c" "qm_node_assets.c" INCLUDE_DIRS "include" REQUIRES qm_core lvgl__lvgl)
 if(QM_STOCK_APP)
   target_compile_definitions(${COMPONENT_LIB} PRIVATE QM_STOCK_APP=1)
 endif()

@@ -165,3 +165,13 @@ objects and the export validator checks their bounds independently.
     Measure IQ losses and runtime heap/stack at 1.024 and 2 MS/s while Wi-Fi,
     BLE, GPS, SD, alerts and an upload operate. USB Companion is excluded while
     SDR owns the port; test native/BLE control and ownership/lease cleanup.
+
+## Themes and node modes
+
+See [themes and native nodes](THEMES-NODES.md) for the new Settings palettes,
+native JCMK implementation, branded node menu, transport contracts and acceptance
+checks. Biscuit Ultra/Pro operation is not implemented; its menu reports the
+missing native protocol support. Node mode uses the C5 exclusively and cannot
+run concurrently with the local drive or Wi-Fi upload. Theme changes and ordinary
+menu navigation preserve running captures and alerts. No physical acceptance is
+claimed for these additions.

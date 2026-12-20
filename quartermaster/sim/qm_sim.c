@@ -111,6 +111,22 @@ static void flush(lv_display_t *display, const lv_area_t *area, uint8_t *pixels)
   s_dirty = true;
   lv_display_flush_ready(display);
 }
+static qm_node_view_t s_node_view={.version=1,.owner=2};
+static bool node_action(unsigned action,unsigned value) {
+ if(action==QM_NODE_STOP){s_node_view.active=0;s_node_view.state=QM_NODE_OFF;}
+ else if(action==QM_NODE_PAIR&&value<s_node_view.count){s_node_view.state=QM_NODE_SCANNING;s_node_view.persisted=12;s_node_view.sent=12;s_node_view.observed=12;snprintf(s_node_view.message,sizeof(s_node_view.message),"Synthetic node / no radio");}
+ else if(action==QM_NODE_START){
+   if(s_core.view.running){s_node_view.state=QM_NODE_ERROR;snprintf(s_node_view.message,sizeof(s_node_view.message),"Save drive before node mode");}
+   else if(value==QM_NODE_BISCUIT){s_node_view.kind=value;s_node_view.state=QM_NODE_UNSUPPORTED;snprintf(s_node_view.message,sizeof(s_node_view.message),"Biscuit C5 contract unavailable");}
+   else {memset(&s_node_view,0,sizeof(s_node_view));s_node_view.version=1;s_node_view.active=1;s_node_view.owner=0;s_node_view.state=QM_NODE_CHOOSE;s_node_view.count=1;s_node_view.candidates[0][0]=2;s_node_view.candidates[0][5]=1;s_node_view.rssi[0]=-45;}
+ }
+ qm_ui_node_status(&s_node_view);return s_node_view.state<QM_NODE_ERROR;
+}
+static bool save_theme(unsigned theme) {
+ qm_ui_palette_t colors = {0x080808,0x191814,0xf5b301,0xf7edce,0xb6b3a9,0x4b4030,0xff8c42};
+ if (theme >= QM_THEME_COUNT) return false;
+ qm_theme_palette(theme,&colors); qm_ui_retheme(&colors); return true;
+}
 static void action(qm_action_t action) {
   if (action == QM_ACTION_KEYS_REFRESH) { qm_ui_credentials(&s_keys); return; }
   if (action==QM_ACTION_LORA) {
@@ -237,9 +253,10 @@ int main(int argc, char **argv) {
   bool home_exercise = false, upload_exercise = false, page_requested = false, radio_faulted = false, radio_restarted = false;
   uint32_t radio_fault_observations = 0, radio_fault_alerts = 0;
   const char *view_name = NULL;
-  uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0;
+  uint32_t run_ms = 0, shot_ms = 0; const char *shot = NULL, *review_state=NULL; unsigned page = 0, initial_theme=0;
   for (int i = 1; i < argc; i++) {
-    if (!strcmp(argv[i], "--demo")) demo = true;
+    if (!strcmp(argv[i],"--theme") && i+1<argc) initial_theme=(unsigned)strtoul(argv[++i],NULL,10);
+    else if (!strcmp(argv[i], "--demo")) demo = true;
     else if (!strcmp(argv[i], "--stock")) stock = true;
     else if (!strcmp(argv[i], "--home-exercise")) { home_exercise = stock = true; run_ms = 20000; }
     else if (!strcmp(argv[i], "--upload-exercise")) { upload_exercise = stock = true; run_ms = 25000; }
@@ -264,7 +281,7 @@ int main(int argc, char **argv) {
   }
   qm_page_t requested_view = QM_PAGE_HOME;
   if (view_name != NULL) {
-    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor", "upload", "sdr-settings"};
+    const char *names[] = {"wardrive", "devices", "recon", "hardware", "settings", "lora", "sdr", "home", "logs", "radio", "stats", "node", "keys", "key-editor", "upload", "sdr-settings", "themes", "node-status"};
     bool found = false;
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
       if (!strcmp(view_name, names[i])) { requested_view = (qm_page_t)i; found = true; }
@@ -299,6 +316,11 @@ int main(int argc, char **argv) {
   qm_ui_init(action, true);
   qm_ui_key_handler(save_key);
   qm_ui_upload_handler(upload_action);
+  qm_ui_theme_handler(save_theme);
+  qm_ui_node_handler(node_action);
+  qm_ui_node_status(&s_node_view);
+  if(initial_theme>=QM_THEME_COUNT){fprintf(stderr,"Invalid theme\n");return 2;}
+  save_theme(initial_theme);qm_ui_theme_status(initial_theme);
   qm_ui_credentials(&s_keys);
   SDL_StartTextInput();
   bool running = true, started = false, shot_done = false;

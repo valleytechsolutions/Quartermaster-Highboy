@@ -37,12 +37,12 @@ add_library(qm_core STATIC "${QM_CORE}/qm_radio_core/qm_tones.c" "${QM_CORE}/qm_
   "${QM_CORE}/qm_classifier/qm_classifier.cpp"
   "${QM_CORE}/qm_classifier/ported/drive.cpp" "${QM_CORE}/qm_classifier/ported/signatures.cpp"
   "${QM_CORE}/qm_classifier/ported/zero_signatures.cpp" "${QM_CORE}/qm_classifier/ported/zero_wifi.cpp"
-  "${QM_STORAGE}/qm_storage.c" "${QM_ROOT}/../common/quartermaster/qm_upload.c" "${QM_ROOT}/../common/quartermaster/qm_logbook.c")
+  "${QM_STORAGE}/qm_storage.c" "${QM_ROOT}/../common/quartermaster/qm_upload.c" "${QM_ROOT}/../common/quartermaster/qm_theme.c" "${QM_ROOT}/../common/quartermaster/qm_node.c" "${QM_ROOT}/../common/quartermaster/qm_logbook.c")
 target_include_directories(qm_core PUBLIC "${QM_ROOT}/../common/quartermaster")
 target_include_directories(qm_core PUBLIC "${QM_CORE}/qm_radio_core/include" "${QM_CORE}/qm_core/include" "${QM_GPS}/include" "${QM_STORAGE}/include")
 target_include_directories(qm_core PRIVATE "${QM_CORE}/qm_classifier/ported")
 target_compile_options(qm_core PRIVATE -Wall -Wextra)
-add_library(qm_ui STATIC "${QM_UI}/qm_ui.c" "${QM_UI}/qm_assets.c")
+add_library(qm_ui STATIC "${QM_UI}/qm_ui.c" "${QM_UI}/qm_assets.c" "${QM_UI}/qm_node_assets.c")
 target_include_directories(qm_ui PUBLIC "${QM_UI}/include")
 target_link_libraries(qm_ui PUBLIC qm_core lvgl)
 add_executable(quartermaster_highboy_sim qm_sim.c)
@@ -187,3 +187,31 @@ add_test(NAME stock_radio COMMAND qm_stock_radio_tests)
 if(MINGW)
   target_link_options(qm_stock_radio_tests PRIVATE -static-libgcc -static-libstdc++)
 endif()
+
+add_executable(qm_node_tests "${QM_ROOT}/tests/test_nodes.c")
+target_link_libraries(qm_node_tests PRIVATE qm_core)
+target_compile_options(qm_node_tests PRIVATE -UNDEBUG -Wall -Wextra)
+if(MINGW)
+  target_link_options(qm_node_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME nodes COMMAND qm_node_tests)
+
+add_executable(qm_node_worker_tests "${QM_ROOT}/tests/test_node_worker.c")
+target_include_directories(qm_node_worker_tests BEFORE PRIVATE "${QM_ROOT}/tests/node_fixtures" "${QM_ROOT}/tests/stock_fixtures"
+ "${QM_ROOT}/../firmware_p4/components/Service/quartermaster/include" "${QM_ROOT}/../firmware_p4/components/Service/spi_bridge/include")
+target_link_libraries(qm_node_worker_tests PRIVATE qm_core)
+target_compile_options(qm_node_worker_tests PRIVATE -UNDEBUG -Wall -Wextra)
+if(MINGW)
+ target_link_options(qm_node_worker_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME node_worker COMMAND qm_node_worker_tests)
+
+add_executable(qm_node_radio_tests "${QM_ROOT}/tests/test_node_radio.c")
+target_include_directories(qm_node_radio_tests BEFORE PRIVATE "${QM_ROOT}/tests/node_radio_fixtures" "${QM_ROOT}/tests/stock_fixtures"
+ "${QM_ROOT}/../firmware_c5/components/Service/spi_bridge/include")
+target_link_libraries(qm_node_radio_tests PRIVATE qm_core)
+target_compile_options(qm_node_radio_tests PRIVATE -UNDEBUG -Wall -Wextra)
+if(MINGW)
+ target_link_options(qm_node_radio_tests PRIVATE -static-libgcc -static-libstdc++)
+endif()
+add_test(NAME node_radio COMMAND qm_node_radio_tests)

@@ -24,6 +24,7 @@
 #include "esp_timer.h"
 #include "quartermaster_service.h"
 #include "quartermaster_radio.h"
+#include "quartermaster_node.h"
 #include "quartermaster_preferences.h"
 #include "quartermaster_upload.h"
 #include "spi_protocol.h"
@@ -47,10 +48,60 @@
 #define QM_HOST_SDR_PAGE       20U
 #define QM_HOST_PACKET_FIRST   21U
 #define QM_HOST_AIRCRAFT_FIRST (QM_HOST_PACKET_FIRST + QM_LORA_HISTORY)
-#define QM_HOST_PAGE_COUNT     (QM_HOST_AIRCRAFT_FIRST + QM_AIRCRAFT_COUNT)
+#define QM_HOST_THEME_PAGE     41U
+#define QM_HOST_NODE_PAGE      42U
+#define QM_HOST_PAGE_COUNT     43U
 #define QM_HOST_US_PER_MS      1000U
 static const char *TAG = "HOST_QUARTERMASTER";
 
+static bool node_json(cJSON *json) {
+  qm_node_view_t node;
+  quartermaster_node_snapshot(&node);
+  bool ok = true;
+#define NODE_NUMBER(member) ok = (cJSON_AddNumberToObject(json, #member, node.member) != NULL) && ok
+  NODE_NUMBER(version);
+  NODE_NUMBER(kind);
+  NODE_NUMBER(state);
+  NODE_NUMBER(active);
+  NODE_NUMBER(owner);
+  NODE_NUMBER(channel);
+  NODE_NUMBER(pending);
+  NODE_NUMBER(observed);
+  NODE_NUMBER(sent);
+  NODE_NUMBER(persisted);
+  NODE_NUMBER(rejected);
+  NODE_NUMBER(dropped);
+  NODE_NUMBER(invalid);
+  NODE_NUMBER(radio_errors);
+#undef NODE_NUMBER
+  ok = (cJSON_AddStringToObject(json, "message", node.message) != NULL) && ok;
+  cJSON *cores = cJSON_AddArrayToObject(json, "cores");
+  if (!cores)
+    return false;
+  for (unsigned i = 0; i < node.count && i < QM_NODE_CORES; i++) {
+    char address[18];
+    const uint8_t *m = node.candidates[i];
+    snprintf(address,
+             sizeof(address),
+             "%02X:%02X:%02X:%02X:%02X:%02X",
+             m[0],
+             m[1],
+             m[2],
+             m[3],
+             m[4],
+             m[5]);
+    cJSON *item = cJSON_CreateObject();
+    if (!item)
+      return false;
+    if (!cJSON_AddStringToObject(item, "address", address) ||
+        !cJSON_AddNumberToObject(item, "rssi", node.rssi[i]) ||
+        !cJSON_AddItemToArray(cores, item)) {
+      cJSON_Delete(item);
+      return false;
+    }
+  }
+  return ok;
+}
 static uint32_t read_u32(const uint8_t *p) {
   return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
@@ -265,6 +316,15 @@ uint8_t host_quartermaster_handle(uint16_t command,
   if (payload == NULL || length < QM_HOST_PAYLOAD_BYTES || out == NULL ||
       capacity < QM_HOST_REPLY_BYTES)
     return SPI_STATUS_INVALID_ARG;
+  bool node_control = command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] == 12;
+  if (node_control && (length != 3 || payload[1] > QM_NODE_PAIR ||
+                       (payload[1] == QM_NODE_START && payload[2] >= QM_NODE_KIND_COUNT) ||
+                       (payload[1] == QM_NODE_PAIR && payload[2] >= QM_NODE_CORES) ||
+                       (payload[1] == QM_NODE_STOP && payload[2])))
+    return SPI_STATUS_INVALID_ARG;
+  bool theme_control = command == SPI_ID_HOST_QUARTERMASTER_CONTROL && payload[0] == 11;
+  if (theme_control && (length != 2 || payload[1] >= QM_THEME_COUNT))
+    return SPI_STATUS_INVALID_ARG;
   bool radio_control =
       command == SPI_ID_HOST_QUARTERMASTER_CONTROL && (payload[0] == 9 || payload[0] == 10);
   if (radio_control && length != (payload[0] == 9 ? 2 : 1))
@@ -280,12 +340,19 @@ uint8_t host_quartermaster_handle(uint16_t command,
                               (const char *)payload + QM_HOST_KEY_HEADER,
                               length - QM_HOST_KEY_HEADER))
       return SPI_STATUS_INVALID_ARG;
-  } else if (!upload_control && !radio_control && length != QM_HOST_PAYLOAD_BYTES)
+  } else if (!upload_control && !radio_control && !theme_control && !node_control &&
+             length != QM_HOST_PAYLOAD_BYTES)
     return SPI_STATUS_INVALID_ARG;
   uint8_t page = QM_HOST_SUMMARY;
   if (command == SPI_ID_HOST_QUARTERMASTER_CONTROL) {
     esp_err_t error = ESP_ERR_INVALID_ARG;
-    if (radio_control) {
+    if (node_control) {
+      error = quartermaster_node_control(QUARTERMASTER_OWNER_COMPANION, payload[1], payload[2]);
+      page = QM_HOST_NODE_PAGE;
+    } else if (theme_control) {
+      error = quartermaster_preferences_set_theme(payload[1]);
+      page = QM_HOST_THEME_PAGE;
+    } else if (radio_control) {
       if (payload[0] == 10) {
         quartermaster_radio_cancel(QUARTERMASTER_OWNER_COMPANION);
         error = ESP_OK;
@@ -313,9 +380,10 @@ uint8_t host_quartermaster_handle(uint16_t command,
       error = quartermaster_service_control(QUARTERMASTER_OWNER_COMPANION,
                                             (quartermaster_control_t)(payload[0] - QM_HOST_STOP));
     if (error != ESP_OK)
-      return error == ESP_ERR_INVALID_STATE ? SPI_STATUS_BUSY
-             : error == ESP_ERR_INVALID_ARG ? SPI_STATUS_INVALID_ARG
-                                            : SPI_STATUS_ERROR;
+      return error == ESP_ERR_NOT_SUPPORTED   ? SPI_STATUS_UNSUPPORTED
+             : error == ESP_ERR_INVALID_STATE ? SPI_STATUS_BUSY
+             : error == ESP_ERR_INVALID_ARG   ? SPI_STATUS_INVALID_ARG
+                                              : SPI_STATUS_ERROR;
   } else if (command == SPI_ID_HOST_QUARTERMASTER_STATUS) {
     page = payload[0];
     if (page >= QM_HOST_PAGE_COUNT)
@@ -323,6 +391,7 @@ uint8_t host_quartermaster_handle(uint16_t command,
   } else
     return SPI_STATUS_UNSUPPORTED;
   quartermaster_radio_keepalive();
+  quartermaster_node_keepalive();
   quartermaster_service_keepalive();
   quartermaster_upload_keepalive();
   qm_snapshot_t *view = heap_caps_malloc(sizeof(*view), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -335,7 +404,14 @@ uint8_t host_quartermaster_handle(uint16_t command,
   }
   quartermaster_service_snapshot(view);
   bool ok = true;
-  if (page >= QM_HOST_LORA_PAGE) {
+  if (page == QM_HOST_NODE_PAGE) {
+    ok = node_json(json);
+  } else if (page == QM_HOST_THEME_PAGE) {
+    unsigned theme = quartermaster_preferences_theme();
+    ok = cJSON_AddNumberToObject(json, "version", 1) &&
+         cJSON_AddNumberToObject(json, "theme", theme) &&
+         cJSON_AddStringToObject(json, "name", qm_theme_name(theme));
+  } else if (page >= QM_HOST_LORA_PAGE) {
     ok = radio_json(json, view, page);
   } else if (page == QM_HOST_UPLOAD_PAGE) {
     ok = upload_json(json);

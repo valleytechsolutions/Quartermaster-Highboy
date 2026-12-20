@@ -18,6 +18,8 @@
 #include "qm_core.h"
 #include "qm_credentials.h"
 #include "qm_upload.h"
+#include "qm_theme.h"
+#include "qm_node.h"
 #include "lvgl.h"
 #ifdef __cplusplus
 extern "C" {
@@ -57,6 +59,8 @@ typedef enum {
   QM_PAGE_KEY_EDITOR,
   QM_PAGE_UPLOAD,
   QM_PAGE_SDR_SETTINGS,
+  QM_PAGE_THEMES,
+  QM_PAGE_NODE_STATUS,
   QM_PAGE_COUNT
 } qm_page_t;
 typedef enum {
@@ -78,9 +82,12 @@ void qm_ui_keyboard_save(void);
 void qm_ui_open_page(qm_page_t page);
 void qm_ui_request_stop(void);
 typedef void (*qm_ui_action_cb_t)(qm_action_t action);
-typedef struct {
-  uint32_t background, surface, accent, text, muted, rule, warning;
-} qm_ui_palette_t;
+typedef bool (*qm_ui_theme_cb_t)(unsigned theme);
+typedef bool (*qm_ui_node_cb_t)(unsigned action, unsigned value);
+void qm_ui_node_handler(qm_ui_node_cb_t callback);
+void qm_ui_node_status(const qm_node_view_t *view);
+void qm_ui_theme_handler(qm_ui_theme_cb_t callback);
+void qm_ui_theme_status(unsigned theme);
 void qm_ui_configure(const qm_ui_palette_t *palette, unsigned pages);
 void qm_ui_deinit(void);
 void qm_ui_retheme(const qm_ui_palette_t *palette);

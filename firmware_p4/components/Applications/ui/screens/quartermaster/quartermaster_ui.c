@@ -25,6 +25,7 @@
 #include "qm_ui.h"
 #include "quartermaster_service.h"
 #include "quartermaster_radio.h"
+#include "quartermaster_node.h"
 #include "quartermaster_preferences.h"
 #include "quartermaster_upload.h"
 #include "ui_chrome.h"
@@ -52,7 +53,24 @@ static qm_ui_palette_t palette(void) {
                            .muted = lv_color_to_u32(current_theme.text_secondary) & 0xffffff,
                            .rule = lv_color_to_u32(current_theme.border_inactive) & 0xffffff,
                            .warning = UI_COL_WARNING};
+  qm_theme_palette(quartermaster_preferences_theme(), &value);
   return value;
+}
+static bool node_action(unsigned action, unsigned value) {
+  esp_err_t error = quartermaster_node_control(QUARTERMASTER_OWNER_NATIVE, action, value);
+  qm_node_view_t view;
+  quartermaster_node_snapshot(&view);
+  qm_ui_node_status(&view);
+  if (error != ESP_OK && error != ESP_ERR_NOT_SUPPORTED)
+    notify(NOTIFY_WARNING, "Save drive / close Wi-Fi first");
+  return error == ESP_OK;
+}
+static bool theme_save(unsigned theme) {
+  if (quartermaster_preferences_set_theme(theme) != ESP_OK)
+    return false;
+  qm_ui_palette_t colors = palette();
+  qm_ui_retheme(&colors);
+  return true;
 }
 static bool upload_action(qm_upload_action_t action, uint32_t id, unsigned site) {
   esp_err_t error =
@@ -141,7 +159,10 @@ void quartermaster_ui_open(void) {
   ui_screen_load_owned(&s_screen, s_screen);
   qm_ui_palette_t colors = palette();
   qm_ui_configure(&colors, QM_NATIVE_PAGES);
+  qm_ui_theme_status(quartermaster_preferences_theme());
   qm_ui_init(action, false);
+  qm_ui_theme_handler(theme_save);
+  qm_ui_node_handler(node_action);
   qm_ui_key_handler(key_save);
   qm_ui_upload_handler(upload_action);
   key_status();
@@ -162,6 +183,7 @@ unavailable:
 }
 void quartermaster_ui_stop(void) {
   quartermaster_radio_cancel(QUARTERMASTER_OWNER_NATIVE);
+  quartermaster_node_cancel(QUARTERMASTER_OWNER_NATIVE);
   quartermaster_upload_cancel(QUARTERMASTER_OWNER_NATIVE);
   quartermaster_service_control(QUARTERMASTER_OWNER_NATIVE, QUARTERMASTER_STOP);
   if (s_timer != NULL) {
@@ -178,6 +200,9 @@ void quartermaster_ui_stop(void) {
 static void refresh(lv_timer_t *timer) {
   (void)timer;
   quartermaster_service_snapshot(&s_view);
+  qm_node_view_t node;
+  quartermaster_node_snapshot(&node);
+  qm_ui_node_status(&node);
   qm_upload_view_t upload;
   quartermaster_upload_snapshot(&upload);
   qm_ui_upload_status(&upload);
@@ -193,6 +218,7 @@ static void refresh(lv_timer_t *timer) {
     }
   }
   qm_ui_palette_t colors = palette();
+  qm_ui_theme_status(quartermaster_preferences_theme());
   qm_ui_retheme(&colors);
   qm_ui_update(&s_view, (uint32_t)(esp_timer_get_time() / QM_NATIVE_US_PER_MS));
 }

@@ -18,5 +18,6 @@
 #include "lvgl.h"
 extern const lv_image_dsc_t qm_boot_image;
 extern const lv_image_dsc_t qm_spyglass_image;
+extern const lv_image_dsc_t qm_jcmk_image, qm_biscuitshop_image;
 extern const uint32_t qm_boot_duration_ms;
 #endif

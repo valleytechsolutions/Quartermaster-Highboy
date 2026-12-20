@@ -50,7 +50,8 @@ static unsigned s_page_count = QM_UI_PAGES;
 #define QM_MENU_LABEL_WIDTH  88
 #define QM_HOME_ICON_Y       4
 #define QM_HOME_LABEL_Y      25
-#define QM_SETTINGS_ITEMS    4U
+#define QM_SETTINGS_ITEMS    5U
+#define QM_MENU_VISIBLE      4U
 #define QM_EDITOR_COLUMNS    10U
 #define QM_EDITOR_LETTERS    40U
 #define QM_EDITOR_CONTROLS   5U
@@ -58,6 +59,26 @@ static unsigned s_page_count = QM_UI_PAGES;
 static bool s_failed, s_stock, s_drive_tabs, s_key_clear;
 static unsigned s_home_selection, s_settings_selection, s_key_selection, s_radio_selection;
 static unsigned s_editor_cursor, s_editor_map;
+static unsigned s_theme, s_theme_selection;
+static unsigned s_node_selection, s_core_selection;
+static qm_node_view_t s_node;
+static qm_ui_node_cb_t s_node_action;
+void qm_ui_node_handler(qm_ui_node_cb_t cb) {
+  s_node_action = cb;
+}
+void qm_ui_node_status(const qm_node_view_t *view) {
+  if (view)
+    s_node = *view;
+}
+static qm_ui_theme_cb_t s_theme_save;
+static bool s_theme_error;
+void qm_ui_theme_handler(qm_ui_theme_cb_t callback) {
+  s_theme_save = callback;
+}
+void qm_ui_theme_status(unsigned theme) {
+  if (theme < QM_THEME_COUNT)
+    s_theme = theme;
+}
 static uint32_t s_notice_id, s_notice_until;
 static char s_key_draft[QM_KEY_MAX_BYTES + 1U], s_key_note[64];
 static qm_credentials_status_t s_credentials;
@@ -127,7 +148,9 @@ static const char *PAGE_NAMES[] = {"WARDRIVE",
                                    "KEYS",
                                    "EDIT KEY",
                                    "UPLOAD",
-                                   "SDR CONTROLS"};
+                                   "SDR CONTROLS",
+                                   "THEMES",
+                                   "NODE MODE"};
 
 static lv_obj_t *
 label(lv_obj_t *parent, int x, int y, int width, const lv_font_t *font, uint32_t color) {
@@ -221,9 +244,10 @@ static void build_page(void) {
       text(s_rows[i], HOME_ICONS[i]);
     }
   } else if (s_stock && !s_confirm &&
-             (s_page == QM_PAGE_SETTINGS || s_page == QM_PAGE_SDR_SETTINGS ||
+             (s_page == QM_PAGE_SETTINGS || s_page == QM_PAGE_THEMES ||
+              s_page == QM_PAGE_SDR_SETTINGS ||
               (s_page == QM_PAGE_KEYS && !s_key_clear && s_credentials.available))) {
-    for (unsigned i = 0; i < QM_SETTINGS_ITEMS; i++) {
+    for (unsigned i = 0; i < QM_MENU_VISIBLE; i++) {
       s_tiles[i] = box(s_body, 12, i * 44, 216, 40, QM_UI_SURFACE);
       if (s_tiles[i] == NULL)
         return;
@@ -232,15 +256,41 @@ static void build_page(void) {
       s_rows[i * 2] = label(s_tiles[i], 10, 3, 196, &lv_font_montserrat_14, QM_UI_CREAM);
       s_rows[i * 2 + 1] = label(s_tiles[i], 10, 23, 196, &lv_font_montserrat_12, QM_UI_MUTED);
     }
-  } else if (s_stock && s_page == QM_PAGE_RADIO && !s_confirm) {
+  } else if (s_stock && (s_page == QM_PAGE_RADIO || s_page == QM_PAGE_NODE) && !s_confirm) {
     for (unsigned i = 0; i < 2; i++) {
       s_tiles[i] = box(s_body, 12, i * 66, 216, 58, QM_UI_SURFACE);
       if (!s_tiles[i])
         return;
       lv_obj_set_style_radius(s_tiles[i], QM_MENU_RADIUS, 0);
       lv_obj_set_style_border_width(s_tiles[i], QM_MENU_BORDER, 0);
-      s_rows[i * 2] = label(s_tiles[i], 10, 8, 196, &lv_font_montserrat_14, QM_UI_CREAM);
-      s_rows[i * 2 + 1] = label(s_tiles[i], 10, 32, 196, &lv_font_montserrat_12, QM_UI_MUTED);
+      s_rows[i * 2] = label(s_tiles[i],
+                            s_page == QM_PAGE_NODE ? 60 : 10,
+                            8,
+                            s_page == QM_PAGE_NODE ? 146 : 196,
+                            &lv_font_montserrat_14,
+                            QM_UI_CREAM);
+      s_rows[i * 2 + 1] = label(s_tiles[i],
+                                s_page == QM_PAGE_NODE ? 60 : 10,
+                                32,
+                                s_page == QM_PAGE_NODE ? 146 : 196,
+                                &lv_font_montserrat_12,
+                                QM_UI_MUTED);
+    }
+    if (s_page == QM_PAGE_NODE) {
+      const lv_image_dsc_t *logos[] = {&qm_jcmk_image, &qm_biscuitshop_image};
+      for (unsigned i = 0; i < 2; i++) {
+        lv_obj_t *logo = lv_image_create(s_tiles[i]);
+        if (!logo) {
+          s_failed = true;
+          return;
+        }
+        lv_image_set_src(logo, logos[i]);
+        lv_image_set_pivot(logo, 0, 0);
+        lv_image_set_scale(logo, 40U * 256U / logos[i]->header.w);
+        lv_obj_set_pos(logo, 10, 9);
+        lv_obj_set_style_image_recolor(logo, lv_color_hex(QM_UI_GOLD), 0);
+        lv_obj_set_style_image_recolor_opa(logo, LV_OPA_COVER, 0);
+      }
     }
     s_rows[4] = label(s_body, 12, 141, 216, &lv_font_montserrat_12, QM_UI_MUTED);
     s_rows[5] = label(s_body, 12, 159, 216, &lv_font_montserrat_12, QM_UI_MUTED);
@@ -376,6 +426,9 @@ void qm_ui_init(qm_ui_action_cb_t action, bool simulated) {
   s_page = s_stock ? QM_PAGE_HOME : QM_PAGE_WARDRIVE;
   s_selection = s_home_selection = s_settings_selection = s_key_selection = 0;
   s_sdr_selection = 0;
+  s_node_selection = s_core_selection = 0;
+  s_theme_selection = s_theme;
+  s_theme_error = false;
   s_editor_cursor = s_editor_map = 0;
   s_log_selection = s_upload_site = 0;
   s_upload_confirm = false;
@@ -487,6 +540,8 @@ bool qm_ui_is_editing(void) {
   return s_stock && s_page == QM_PAGE_KEY_EDITOR;
 }
 void qm_ui_open_page(qm_page_t page) {
+  if (page == QM_PAGE_THEMES)
+    s_theme_selection = s_theme;
   if (!s_stock || (unsigned)page >= QM_PAGE_COUNT || page == QM_PAGE_KEY_EDITOR || s_confirm ||
       s_booting)
     return;
@@ -633,10 +688,11 @@ static bool menu_key(qm_key_t key) {
     return true;
   }
   if (key == QM_KEY_BACK) {
-    qm_ui_open_page(s_page == QM_PAGE_SDR_SETTINGS                      ? QM_PAGE_SDR
-                    : s_page == QM_PAGE_KEYS                            ? QM_PAGE_SETTINGS
-                    : (s_page == QM_PAGE_LORA || s_page == QM_PAGE_SDR) ? QM_PAGE_RADIO
-                                                                        : QM_PAGE_HOME);
+    qm_ui_open_page(s_page == QM_PAGE_SDR_SETTINGS                         ? QM_PAGE_SDR
+                    : s_page == QM_PAGE_NODE_STATUS                        ? QM_PAGE_NODE
+                    : (s_page == QM_PAGE_KEYS || s_page == QM_PAGE_THEMES) ? QM_PAGE_SETTINGS
+                    : (s_page == QM_PAGE_LORA || s_page == QM_PAGE_SDR)    ? QM_PAGE_RADIO
+                                                                           : QM_PAGE_HOME);
     return true;
   }
   if (s_page == QM_PAGE_HOME) {
@@ -665,6 +721,46 @@ static bool menu_key(qm_key_t key) {
         s_action(QM_ACTION_QUIET);
       else if (s_settings_selection == 3)
         qm_ui_open_page(QM_PAGE_LOGS);
+      else if (s_settings_selection == 4) {
+        s_theme_selection = s_theme;
+        qm_ui_open_page(QM_PAGE_THEMES);
+      }
+    }
+    return true;
+  }
+  if (s_page == QM_PAGE_NODE) {
+    if (key == QM_KEY_UP || key == QM_KEY_DOWN)
+      s_node_selection ^= 1;
+    else if (key == QM_KEY_OK) {
+      s_core_selection = 0;
+      qm_ui_open_page(QM_PAGE_NODE_STATUS);
+    }
+    return true;
+  }
+  if (s_page == QM_PAGE_NODE_STATUS) {
+    if (key == QM_KEY_UP || key == QM_KEY_DOWN) {
+      if (s_node.count)
+        s_core_selection =
+            (s_core_selection + (key == QM_KEY_DOWN ? 1 : s_node.count - 1)) % s_node.count;
+    } else if (s_node_action) {
+      if (key == QM_KEY_LEFT && s_node.active)
+        s_node_action(QM_NODE_STOP, 0);
+      else if (key == QM_KEY_OK && !s_node.active)
+        s_node_action(QM_NODE_START, s_node_selection);
+      else if (key == QM_KEY_OK && s_node.state == QM_NODE_CHOOSE &&
+               s_node.kind == s_node_selection)
+        s_node_action(QM_NODE_PAIR, s_core_selection);
+    }
+    return true;
+  }
+  if (s_page == QM_PAGE_THEMES) {
+    if (key == QM_KEY_UP || key == QM_KEY_DOWN)
+      s_theme_selection =
+          (s_theme_selection + (key == QM_KEY_DOWN ? 1 : QM_THEME_COUNT - 1)) % QM_THEME_COUNT;
+    else if (key == QM_KEY_OK) {
+      s_theme_error = !s_theme_save || !s_theme_save(s_theme_selection);
+      if (!s_theme_error)
+        s_theme = s_theme_selection;
     }
     return true;
   }
@@ -773,26 +869,56 @@ static bool menu_update(char *line, size_t capacity) {
          : s_sdr_selection == 1 ? "L/R Tune    OK Preset    Back Return"
                                 : "Up/Down Select    OK Change");
   } else if (s_page == QM_PAGE_SETTINGS) {
-    const char *names[] = {"Keys", "GPS baud", "Alert sound", "Uploads"};
-    for (unsigned i = 0; i < QM_SETTINGS_ITEMS; i++) {
-      text(s_rows[i * 2], names[i]);
+    const char *names[] = {"Keys", "GPS baud", "Alert sound", "Uploads", "Theme"};
+    unsigned first =
+        s_settings_selection >= QM_MENU_VISIBLE ? s_settings_selection - QM_MENU_VISIBLE + 1 : 0;
+    for (unsigned row = 0; row < QM_MENU_VISIBLE; row++) {
+      unsigned i = first + row;
+      text(s_rows[row * 2], names[i]);
       lv_obj_set_style_border_color(
-          s_tiles[i], lv_color_hex(i == s_settings_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
-      lv_obj_set_style_text_color(
-          s_rows[i * 2], lv_color_hex(i == s_settings_selection ? QM_UI_GOLD : QM_UI_CREAM), 0);
+          s_tiles[row], lv_color_hex(i == s_settings_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
+      switch (i) {
+        case 0:
+          snprintf(line,
+                   capacity,
+                   "%u of 3 sites configured",
+                   qm_credentials_sites(s_credentials.present));
+          text(s_rows[row * 2 + 1], s_credentials.available ? line : "Key storage unavailable");
+          break;
+        case 1:
+          snprintf(line,
+                   capacity,
+                   "%lu baud%s",
+                   (unsigned long)s_view.gps_baud,
+                   s_view.running ? " / stop to change" : "");
+          text(s_rows[row * 2 + 1], line);
+          break;
+        case 2:
+          text(s_rows[row * 2 + 1], s_view.quiet ? "Quiet for ten minutes" : "Enabled");
+          break;
+        case 3:
+          text(s_rows[row * 2 + 1], "Browse and upload saved logs");
+          break;
+        default:
+          text(s_rows[row * 2 + 1], qm_theme_name(s_theme));
+          break;
+      }
     }
-    snprintf(
-        line, capacity, "%u of 3 sites configured", qm_credentials_sites(s_credentials.present));
-    text(s_rows[1], s_credentials.available ? line : "Key storage unavailable");
-    snprintf(line,
-             capacity,
-             "%lu baud%s",
-             (unsigned long)s_view.gps_baud,
-             s_view.running ? " / stop to change" : "");
-    text(s_rows[3], line);
-    text(s_rows[5], s_view.quiet ? "Quiet for ten minutes" : "Enabled");
-    text(s_rows[7], "Browse and upload saved logs");
     text(s_footer, "Up / Down Select  OK Open  Back");
+  } else if (s_page == QM_PAGE_THEMES) {
+    unsigned first =
+        s_theme_selection >= QM_MENU_VISIBLE ? s_theme_selection - QM_MENU_VISIBLE + 1 : 0;
+    for (unsigned row = 0; row < QM_MENU_VISIBLE; row++) {
+      unsigned i = first + row;
+      text(s_rows[row * 2], qm_theme_name(i));
+      text(s_rows[row * 2 + 1],
+           i == s_theme           ? "Selected"
+           : i == QM_THEME_SYSTEM ? "Use the Highboy theme"
+                                  : "Quartermaster palette");
+      lv_obj_set_style_border_color(
+          s_tiles[row], lv_color_hex(i == s_theme_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
+    }
+    text(s_footer, s_theme_error ? "Could not save / OK Retry" : "Up / Down   OK Apply   Back");
   } else if (s_page == QM_PAGE_KEYS) {
     if (!s_credentials.available) {
       for (unsigned i = 0; i < 8; i++)
@@ -969,12 +1095,65 @@ static bool menu_update(char *line, size_t capacity) {
          s_view.running ? "Drive and alerts stay active" : "Start a drive to save radio data");
     text(s_footer, "Up / Down   OK Open   Back Home");
   } else if (s_page == QM_PAGE_NODE) {
-    text(s_rows[0], "External nodes");
-    text(s_rows[1], "Not available in this port");
-    text(s_rows[3], "Wi-Fi and BLE use the C5.");
-    text(s_rows[5], "External node pairing and");
-    text(s_rows[6], "management are not included.");
-    text(s_footer, "Back Home");
+    text(s_rows[0], "JCMK Wardriver");
+    text(s_rows[1], "2.4 + 5 GHz node");
+    text(s_rows[2], "Biscuit node");
+    text(s_rows[3], "Ultra / Pro");
+    for (unsigned i = 0; i < 2; i++)
+      lv_obj_set_style_border_color(
+          s_tiles[i], lv_color_hex(i == s_node_selection ? QM_UI_GOLD : QM_UI_RULE), 0);
+    text(s_rows[4], "Dedicated C5 radio mode");
+    text(s_rows[5],
+         s_view.running ? "Save drive before starting a node"
+                        : "Core supplies location and storage");
+    text(s_footer, "Up / Down   OK Open   Back Home");
+  } else if (s_page == QM_PAGE_NODE_STATUS) {
+    for (unsigned i = 0; i < 10; i++)
+      text(s_rows[i], "");
+    text(s_rows[0], s_node_selection == QM_NODE_JCMK ? "JUSTCALLMEKOKO" : "Biscuit Ultra / Pro");
+    if (s_node_selection == QM_NODE_BISCUIT) {
+      text(s_rows[1], "Compatibility pending");
+      text(s_rows[3], "Native C5 node protocol");
+      text(s_rows[4], "is not publicly documented.");
+      text(s_rows[6], "No radio changes are made.");
+      text(s_footer, "Back Nodes");
+      return true;
+    }
+    text(s_rows[1], qm_node_state_name(s_node.state));
+    if (s_node.state == QM_NODE_CHOOSE) {
+      for (unsigned i = 0; i < s_node.count && i < QM_NODE_CORES; i++) {
+        const uint8_t *mac = s_node.candidates[i];
+        snprintf(line,
+                 capacity,
+                 "%s%02X:%02X:%02X:%02X:%02X:%02X",
+                 i == s_core_selection ? "> " : "  ",
+                 mac[0],
+                 mac[1],
+                 mac[2],
+                 mac[3],
+                 mac[4],
+                 mac[5]);
+        text(s_rows[3 + i], line);
+      }
+      text(s_footer, "Up / Down  OK Pair  Left Stop");
+    } else {
+      text(s_rows[3], s_view.running ? "Save drive to use node mode" : s_node.message);
+      snprintf(line,
+               capacity,
+               "Observed %lu / sent %lu",
+               (unsigned long)s_node.observed,
+               (unsigned long)s_node.sent);
+      text(s_rows[5], line);
+      snprintf(line, capacity, "Saved by core %lu", (unsigned long)s_node.persisted);
+      text(s_rows[6], line);
+      snprintf(line,
+               capacity,
+               "Rejected %lu / dropped %lu",
+               (unsigned long)s_node.rejected,
+               (unsigned long)s_node.dropped);
+      text(s_rows[7], line);
+      text(s_footer, s_node.active ? "Left Stop   Back Nodes" : "OK Start   Back Nodes");
+    }
   } else
     return false;
   return true;

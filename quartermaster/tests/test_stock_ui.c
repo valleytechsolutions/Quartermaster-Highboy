@@ -23,12 +23,25 @@
 #include "../../firmware_p4/components/Applications/ui/screens/quartermaster/quartermaster_ui.c"
 
 ui_theme_t current_theme;
+#include "quartermaster_node.h"
+static qm_node_view_t node_view={.version=1,.owner=2};
+void quartermaster_node_snapshot(qm_node_view_t *out){*out=node_view;}
+esp_err_t quartermaster_node_control(quartermaster_owner_t owner,unsigned action,unsigned value){
+ (void)owner;(void)action;return value==QM_NODE_BISCUIT?ESP_ERR_NOT_SUPPORTED:ESP_OK;
+}
+void quartermaster_node_cancel(quartermaster_owner_t owner){(void)owner;}
+void quartermaster_node_keepalive(void){}
 static bool landscape,screen_failure,active;
 static unsigned rotations,stops;
 static screen_id_t navigation;
 static quartermaster_owner_t owner;
 static qm_snapshot_t snapshot;
 static qm_credentials_status_t keys = {.available = true};
+static unsigned theme_id;
+unsigned quartermaster_preferences_theme(void) { return theme_id; }
+esp_err_t quartermaster_preferences_set_theme(unsigned theme) {
+ if (theme >= QM_THEME_COUNT) return ESP_ERR_INVALID_ARG; theme_id=theme; return ESP_OK;
+}
 esp_err_t quartermaster_preferences_status(qm_credentials_status_t *out) { *out = keys; return ESP_OK; }
 esp_err_t quartermaster_preferences_set(qm_credential_t field, const char *value, size_t length) {
  if (!qm_credentials_valid(field, value, length)) return ESP_ERR_INVALID_ARG;

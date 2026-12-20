@@ -43,6 +43,8 @@ JSON objects, at most 1023 bytes excluding the transport's own response header.
 | 8 | Cancel the Companion-owned upload |
 | 9, action:u8 | Receiver control: 0 LoRa start, 1 LoRa stop, 2 next preset, 3 SDR start, 4 SDR stop, 5 next mode, 6 next preset, 7 tune down, 8 tune up, 9 next step, 10 next gain |
 | 10 | Cancel both Companion-owned receivers; native owners are untouched |
+| 11, theme:u8 | Save app theme: 0 system, 1 Dark, 2 Light, 3 BWM, 4 WDGWars; returns page 41 |
+| 12, action:u8, value:u8 | Node: action 0 starts kind value (0 JCMK, 1 Biscuit unsupported); 1 stops (value 0); 2 pairs candidate index 0–3; returns page 42 |
 
 A drive-control reply is the summary below; credential writes return page 17. Start/stop are asynchronous: success
 confirms the request, not successful recording or saving. Poll `active`,
@@ -61,6 +63,8 @@ read-only to Companion. Before enabling a new drive, wait for `active=0`.
 | 20 | RTL-SDR receiver status and 64 spectrum bins |
 | 21–24 | LoRa packet at index `byte-21` |
 | 25–40 | Aircraft at index `byte-25` |
+| 41 | Saved theme: version 1, theme 0–4, name |
+| 42 | Dedicated node status and discovered cores |
 
 Summary boolean fields are numeric 0/1: `active`, `running`, `finishing`,
 `paused`, `quiet`, `gps`, `gps_online`, `storage`, `wifi`, `ble`, `saturated`.
@@ -220,3 +224,30 @@ parsing/routing and dialog save/read-only/disconnect behavior with fixtures.
 These tests do not prove device transport throughput, RF coexistence or SD
 durability. Separate external Companion app source was not present, so its
 dedicated screen and real BLE/USB/Web sessions still need integration/acceptance.
+
+## Themes and dedicated nodes
+
+Controls 11 and 12 are exactly two and three bytes respectively. Invalid lengths,
+IDs, indices and nonzero stop values return INVALID_ARG. A native-owned node
+returns BUSY to a different owner. Biscuit start returns UNSUPPORTED and leaves
+the radio untouched. Theme changes persist only after an NVS commit succeeds.
+
+Node page 42 has version 1; `kind` 0 JCMK / 1 Biscuit; state 0 off, 1 searching,
+2 choose core, 3 waiting assignment, 4 scanning, 5 stopping, 6 error, 7 unsupported;
+`active` 0/1; `owner` 0 native / 1 Companion / 2 idle; `channel`, `pending` (0–8),
+`observed`, `sent`, `persisted`, `rejected`, `dropped`, `invalid`, `radio_errors`,
+`message` (at most 63 bytes), and `cores` (at most four objects with `address` and
+signed `rssi`). Counters are unsigned 32-bit. `sent` counts completed radio sends,
+including retries; `persisted` requires a core persistence receipt.
+
+Node start is asynchronous. A successful control response is not RF acceptance.
+Pair only a displayed candidate; an expired candidate cannot start scanning.
+Polling renews the Companion lease. Explicit stop, disconnect or 30-second lease
+expiry requests cleanup. Native drive, Wi-Fi upload and the embedded Wi-Fi server
+conflict with this exclusive radio mode; USB/BLE use the same service contract.
+
+Paired private SPI Wi-Fi IDs 0x66/0x67 carry node control/status. Control has two
+bytes `[action,value]`; status has no payload. Both return the packed 134-byte
+`qm_node_view_t` version 1 from `common/quartermaster/qm_node.h`. All counters are
+little-endian, and both chips are built from the same header. Status renews the
+five-second P4 lease. Stop/status remain callable during busy radio cleanup.

@@ -45,7 +45,7 @@ sink is supplied. A sink receives copied observations and NMEA from the worker;
 its own writer owns its files. Busy radios, pending stock records and allocation
 failures are explicit errors. Review ownership/stop ordering as well as rendering.
 
-The app uses stock themes and a portrait orientation lease with restoration.
+The app defaults to the stock theme, offers app-specific Cardputer presets, and uses a portrait orientation lease with restoration.
 The eight-selection home menu preserves capture while navigating inside the app;
 leaving the app still saves/stops its owned drive. Settings → Keys adds masked
 replacement and confirmed removal backed by NVS. Host Link returns presence
@@ -65,3 +65,13 @@ SDR sessions through shared reservations/services; radio records join the active
 drive writer. The native, shared Host Link and embedded Companion interfaces are
 implemented; actual radio throughput and coexistence remain unverified. See [VALIDATION.md](VALIDATION.md) for evidence and the
 arrival checklist. A fork, successful build or draft does not imply endorsement.
+
+## Themes and node modes
+
+See [themes and native nodes](THEMES-NODES.md) for the new Settings palettes,
+native JCMK implementation, branded node menu, transport contracts and acceptance
+checks. Biscuit Ultra/Pro operation is not implemented; its menu reports the
+missing native protocol support. Node mode uses the C5 exclusively and cannot
+run concurrently with the local drive or Wi-Fi upload. Theme changes and ordinary
+menu navigation preserve running captures and alerts. No physical acceptance is
+claimed for these additions.

@@ -15,6 +15,7 @@
 
 #include "quartermaster_service.h"
 #include "quartermaster_radio.h"
+#include "quartermaster_node.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -301,6 +302,7 @@ quartermaster_owner_t quartermaster_service_owner(void) {
   return (quartermaster_owner_t)atomic_load(&s_owner);
 }
 void quartermaster_service_disconnect(void) {
+  quartermaster_node_cancel(QUARTERMASTER_OWNER_COMPANION);
   if (atomic_load(&s_active) && atomic_load(&s_owner) == QUARTERMASTER_OWNER_COMPANION)
     atomic_store(&s_stop, true);
 }

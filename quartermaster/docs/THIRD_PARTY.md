@@ -32,3 +32,10 @@ along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 | Boot and spyglass artwork | Supplied by the Quartermaster project owner | Originals preserved; firmware source notices do not reassign artwork ownership |
 
 The `ported/UPSTREAM_CREDITS.md` file is retained verbatim for provenance. It describes the broader Quartermaster-ESP project, so mentions of Arduino, M5Stack, Flipper, RadioLib and its original tone bank do not imply those components are built into this Highboy profile. The legacy simulator retains the generated Cardputer PCM; the stock app uses the existing audio service for a short notification chime. The combined native P4 distribution links AGPL-3.0-only esp_rtl_sdr and carries its applicable AGPL terms as well as the preserved GPL notices. The simulator and C5 do not link that component. The stock source bundle contains the complete tracked TentacleOS tree at its recorded commit. Managed dependencies remain pinned by the component manifests and included build lockfiles. The stock RTL-SDR adaptation and its license remain under the existing upstream service; Quartermaster does not add a second receiver dependency.
+
+Node protocol behavior references JUSTCALLMEKOKO's ESP32DualBandWardriver at
+`db98fed549079bb5f1e899e131bdcd75c553d3d0`; this port's C codec is independently
+implemented against that wire contract. Original JCMK and Biscuit Shop logos are
+reused from Quartermaster, with ownership and source notices in
+`quartermaster/assets/nodes/NOTICE.md`. Brand ownership is retained; menu placement
+does not imply an official partnership or endorsement.

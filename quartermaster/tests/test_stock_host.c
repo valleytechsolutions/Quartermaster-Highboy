@@ -25,9 +25,22 @@
 #include <string.h>
 #include <stdio.h>
 
+#include "quartermaster_node.h"
+static qm_node_view_t node_view={.version=1,.owner=2};
+void quartermaster_node_snapshot(qm_node_view_t *out){*out=node_view;}
+esp_err_t quartermaster_node_control(quartermaster_owner_t owner,unsigned action,unsigned value){
+ (void)owner;(void)action;return value==QM_NODE_BISCUIT?ESP_ERR_NOT_SUPPORTED:ESP_OK;
+}
+void quartermaster_node_cancel(quartermaster_owner_t owner){(void)owner;}
+void quartermaster_node_keepalive(void){}
 static qm_snapshot_t view;
 static qm_credentials_status_t keys = {.available = true};
 static unsigned key_writes;
+static unsigned theme_id;
+unsigned quartermaster_preferences_theme(void) { return theme_id; }
+esp_err_t quartermaster_preferences_set_theme(unsigned theme) {
+ if (theme >= QM_THEME_COUNT) return ESP_ERR_INVALID_ARG; theme_id=theme; return ESP_OK;
+}
 esp_err_t quartermaster_preferences_status(qm_credentials_status_t *out) { *out = keys; return ESP_OK; }
 esp_err_t quartermaster_preferences_set(qm_credential_t field, const char *value, size_t length) {
  assert(qm_credentials_valid(field,value,length)); key_writes++;
@@ -116,7 +129,15 @@ int main(void){
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,2,response,sizeof(response),&length)==SPI_STATUS_OK);
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
  radio_request[1]=11;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,radio_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
- uint8_t payload=41;
+ uint8_t theme_request[]={11,QM_THEME_LIGHT};
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,theme_request,2,response,sizeof(response),&length)==SPI_STATUS_OK);
+ assert(theme_id==QM_THEME_LIGHT);json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,41);assert(cJSON_GetObjectItem(json,"theme")->valueint==QM_THEME_LIGHT);cJSON_Delete(json);
+ theme_request[1]=QM_THEME_COUNT;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,theme_request,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
+ json=request(SPI_ID_HOST_QUARTERMASTER_STATUS,42);assert(cJSON_IsArray(cJSON_GetObjectItem(json,"cores")));cJSON_Delete(json);
+ uint8_t node_request[]={12,QM_NODE_START,QM_NODE_BISCUIT};
+ assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,node_request,3,response,sizeof(response),&length)==SPI_STATUS_UNSUPPORTED);
+ node_request[1]=QM_NODE_PAIR;node_request[2]=4;assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_CONTROL,node_request,3,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);
+ uint8_t payload=43;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,1,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG&&length==0);
  payload=0;
  assert(host_quartermaster_handle(SPI_ID_HOST_QUARTERMASTER_STATUS,&payload,2,response,sizeof(response),&length)==SPI_STATUS_INVALID_ARG);

@@ -63,6 +63,7 @@ idf_component_register(SRCS
   "ota/ota_service.c"
   "ota/ota_http.c"
   "../../../common/quartermaster/qm_upload.c"
+  "../../../common/quartermaster/qm_node.c"
   "ota/ota_migration_rpc.c"
   ${SPI_BRIDGE_SRCS}
   ${SD_CARD_SRCS}

@@ -14,6 +14,9 @@
 // along with TentacleOS. If not, see <https://www.gnu.org/licenses/>.
 
 import {icon} from './icons.mjs';
+import {jcmkLogo,biscuitshopLogo} from './quartermaster_logos.mjs';
+export const quartermasterThemes=Object.freeze(['Follow system','Dark','Light','BWM','WDGWars']);
+const THEME_COLORS=[null,['#04070a','#0d1317','#f5b301','#eaf1ed','#889992','#202d34'],['#f6f7f4','#e9ece7','#845a00','#121816','#525f59','#bac2bb'],['#000000','#120405','#fd0000','#ffeeea','#c4807c','#5c1012'],['#000000','#080a14','#00e5ff','#e0e0e0','#8b949e','#004854']];
 const CONTROL=0x8b, STATUS=0x8c, POLL_MS=750;
 const UPLOAD_SITES=['WiGLE','WDGWars','Wardrift'];
 const UPLOAD_STATES=['Ready','Preparing','Connecting','Uploading','Awaiting receipt','Accepted','Already received','Failed','Cancelled'];
@@ -26,6 +29,17 @@ export function parseQuartermaster(bytes,page=0){
  if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>1024)throw Error('Invalid Quartermaster reply.');
  let value;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw Error('Invalid Quartermaster JSON.');}
  if(!value||Array.isArray(value)||typeof value!=='object')throw Error('Invalid Quartermaster snapshot.');
+ if(page===42){
+  if(value.version!==1||!Number.isInteger(value.kind)||value.kind<0||value.kind>1||!Number.isInteger(value.state)||value.state<0||value.state>7||![0,1].includes(value.active)||![0,1,2].includes(value.owner)||typeof value.message!=='string'||value.message.length>63||!Array.isArray(value.cores)||value.cores.length>4)throw Error('Invalid node status.');
+  for(const key of ['channel','pending','observed','sent','persisted','rejected','dropped','invalid','radio_errors'])if(!Number.isSafeInteger(value[key])||value[key]<0||value[key]>0xffffffff)throw Error('Invalid node counter.');
+  if(value.channel>177||value.pending>8)throw Error('Invalid node range.');
+  for(const core of value.cores)if(!core||typeof core.address!=='string'||!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(core.address)||!Number.isInteger(core.rssi)||core.rssi< -128||core.rssi>0)throw Error('Invalid node core.');
+  return value;
+ }
+ if(page===41){
+  if(value.version!==1||!Number.isInteger(value.theme)||value.theme<0||value.theme>=quartermasterThemes.length||value.name!==quartermasterThemes[value.theme])throw Error('Invalid Quartermaster theme.');
+  return value;
+ }
  if(page>=19){
   const uint=(key,max=0xffffffff)=>{if(!Number.isSafeInteger(value[key])||value[key]<0||value[key]>max)throw Error('Invalid receiver counter.');};
   const str=(key,max)=>{if(typeof value[key]!=='string'||value[key].length>max)throw Error('Invalid receiver text.');};
@@ -81,7 +95,15 @@ export function parseQuartermaster(bytes,page=0){
 }
 export function createQuartermasterClient(link){
  return {
-  async status(page=0){if(!Number.isInteger(page)||page<0||page>40)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
+  async status(page=0){if(!Number.isInteger(page)||page<0||page>42)throw Error('Invalid snapshot page.');return parseQuartermaster(await link.command(0,STATUS,new Uint8Array([page])),page);},
+  async node(action,value=0){
+   if(!Number.isInteger(action)||action<0||action>2||!Number.isInteger(value)||value<0||value>(action===0?1:action===1?0:3))throw Error('Invalid node control.');
+   return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([12,action,value])),42);
+  },
+  async theme(value){
+   if(!Number.isInteger(value)||value<0||value>=quartermasterThemes.length)throw Error('Invalid theme.');
+   return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([11,value])),41);
+  },
   async radio(action){
    if(!Number.isInteger(action)||action<0||action>10)throw Error('Invalid receiver action.');
    return parseQuartermaster(await link.command(0,CONTROL,new Uint8Array([9,action])),action<3?19:20);
@@ -107,17 +129,26 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  const client=createQuartermasterClient(link),dialog=document.createElement('dialog');dialog.className='editor-dialog quartermaster-dialog';
  dialog.innerHTML=`<div class="panel-head"><div><h2>Quartermaster</h2><p data-drive>Ready</p><p data-live-alert aria-live="polite"></p><p data-status role="status"></p></div></div>
  <div data-home class="quartermaster-home">${quartermasterSections.map((name,index)=>'<button data-nav="'+name+'">'+icon(HOME_ICONS[index])+'<span>'+name+'</span></button>').join('')}</div>
+ <style>
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]){background:var(--qm-bg);color:var(--qm-text)}
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]) button,
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]) input,
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]) select{background:var(--qm-surface);color:var(--qm-text);border:1px solid var(--qm-rule)}
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]) button:focus-visible{outline:2px solid var(--qm-accent)}
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]) :is(p,.muted,dt){color:var(--qm-muted)}
+ .quartermaster-dialog[data-qm-theme]:not([data-qm-theme="0"]) :is(h3,h4,a){color:var(--qm-accent)}
+ </style>
  <section data-pane="Wardrive" hidden><h3>Wardrive</h3><dl class="details"><div><dt>Wi-Fi / BLE</dt><dd data-counts>—</dd></div><div><dt>Saved / unlocated</dt><dd data-rows>—</dd></div></dl><div class="toolbar"><button data-action="start">Start drive</button><button data-action="stop">Save & stop</button><button data-action="pause">Pause</button></div></section>
  <section data-pane="Recon" hidden><h3>Recon · Drive Alerts</h3><h4>Recent devices</h4><div data-recent></div><h4 data-alert-title>No alerts</h4><p data-alert-name></p><p data-alert-reason></p><p data-alert-detail class="muted"></p><div class="toolbar"><button data-prev>Previous alert</button><button data-next>Next alert</button></div><p class="notice">Received names and identities are evidence, not authenticated identification.</p></section>
- <section data-pane="Logs" hidden><h3>Saved drives</h3><p>Only completed logs with located observations are shown. The current drive keeps recording.</p><div data-logs></div><div class="toolbar"><button data-logs-first>Refresh / first</button><button data-logs-next>Next logs</button></div><label>Upload destination<select data-upload-site><option value="0">WiGLE</option><option value="1">WDGWars</option><option value="2">Wardrift</option></select></label><p data-upload-selection>Select a saved log.</p><div class="toolbar"><button data-upload-start disabled>Upload selected log</button><button data-upload-cancel disabled>Cancel upload</button></div><progress data-upload-progress max="100" value="0" aria-label="Upload progress"></progress><p data-upload-status role="status"></p><p data-upload-error role="alert"></p><p class="notice">Connect Highboy to Wi-Fi before opening Quartermaster. Acceptance confirms receipt; processing and map updates can happen later. Original logs remain on the SD card.</p></section>
+ <section data-pane="Logs" hidden><h3>Saved drives</h3><p>Only completed logs with located observations are shown. The current drive keeps recording.</p><div data-logs></div><div class="toolbar"><button data-logs-first>Refresh / first</button><button data-logs-next>Next logs</button></div><label>Upload destination<select data-upload-site><option value="0">WiGLE · wigle.net</option><option value="1">WDGWars · wdgwars.pl</option><option value="2">Wardrift · wardrift.net</option></select></label><p data-upload-selection>Select a saved log.</p><div class="toolbar"><button data-upload-start disabled>Upload selected log</button><button data-upload-cancel disabled>Cancel upload</button></div><progress data-upload-progress max="100" value="0" aria-label="Upload progress"></progress><p data-upload-status role="status"></p><p data-upload-error role="alert"></p><p class="notice">Connect Highboy to Wi-Fi before opening Quartermaster. Acceptance confirms receipt; processing and map updates can happen later. Original logs remain on the SD card.</p></section>
  <section data-pane="Radio" hidden><h3>Receivers</h3><p>Wardriving and alerts continue while these receivers run. Start a drive to save received packets and aircraft reports with local GPS fixes.</p>
  <article class="qm-radio-card"><h4>LoRa · SX1262</h4><p data-lora-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="0">Listen</button><button data-radio="1">Stop LoRa</button><button data-radio="2">Next preset</button></div><div data-lora-packets></div></article>
  <article class="qm-radio-card"><h4>RTL-SDR · R820T2</h4><p data-sdr-status role="status">Reading receiver…</p><div class="toolbar"><button data-radio="3">Listen</button><button data-radio="4">Stop SDR</button><button data-radio="5">Switch spectrum / ADS-B</button><button data-radio="6">Next preset</button><button data-radio="7">Frequency −</button><button data-radio="8">Frequency +</button><button data-radio="9">Change step</button><button data-radio="10">Change gain</button></div><p data-sdr-settings></p><p>Stop SDR to change its settings. Wardriving and alerts continue.</p><div data-spectrum class="qm-spectrum" role="img" aria-label="Relative RF spectrum"></div><div data-aircraft></div></article>
  <p data-radio-error role="alert"></p><p class="notice">Receive only. LoRa listens to one preset at a time; headers do not authenticate senders. Spectrum levels are relative dBFS. ADS-B shows CRC-valid DF17 identity, barometric altitude and airborne positions from recent even/odd pairs. Positions expire after 15 seconds; surface positions are not decoded. Connect the dongle to the bottom USB-C port; bias-T stays off. USB Companion and USB SDR need the same port: use native controls or BLE Companion for SDR.</p></section>
  <section data-pane="Hardware" hidden><h3>Hardware</h3><dl class="details"><div><dt>GPS</dt><dd data-gps>—</dd></div><div><dt>GPS quality</dt><dd data-gps-quality>—</dd></div><div><dt>Receivers</dt><dd data-radios>—</dd></div></dl><p>Wi-Fi WebUI can hold the Wi-Fi radio; BLE Companion can hold Bluetooth. USB Companion allows both receivers.</p></section>
- <section data-pane="Settings" hidden><h3>Settings</h3><dl class="details"><div><dt>Quiet</dt><dd data-quiet>Off</dd></div><div><dt>GPS baud</dt><dd data-baud>—</dd></div></dl><div class="toolbar"><button data-action="quiet">Quiet</button><button data-action="baud">Next GPS baud</button></div><h4>Keys</h4><p data-key-status>Reading key status…</p><label>Service credential<select data-key-field>${quartermasterKeyLabels.map((name,index)=>'<option value="'+index+'">'+name+'</option>').join('')}</select></label><label>New value<input type="password" data-key-value maxlength="256" autocomplete="off" spellcheck="false" placeholder="Saved values are never returned"></label><div class="toolbar"><button data-key-save>Save key</button><button data-key-remove>Remove key</button></div><p data-key-result role="status"></p><p class="notice">Prefer entering keys on the device or over USB. Host Link authenticates commands but does not encrypt Web/BLE payloads. Keys are stored on the device and are not tested online. Upload a completed drive from Logs.</p></section>
+ <section data-pane="Settings" hidden><h3>Settings</h3><label>Theme<select data-theme>${quartermasterThemes.map((name,i)=>`<option value="${i}">${name}</option>`).join('')}</select></label><button data-theme-save>Apply theme</button><p data-theme-result role="status"></p><dl class="details"><div><dt>Quiet</dt><dd data-quiet>Off</dd></div><div><dt>GPS baud</dt><dd data-baud>—</dd></div></dl><div class="toolbar"><button data-action="quiet">Quiet</button><button data-action="baud">Next GPS baud</button></div><h4>Keys</h4><p data-key-status>Reading key status…</p><label>Service credential<select data-key-field>${quartermasterKeyLabels.map((name,index)=>'<option value="'+index+'">'+name+'</option>').join('')}</select></label><label>New value<input type="password" data-key-value maxlength="256" autocomplete="off" spellcheck="false" placeholder="Saved values are never returned"></label><div class="toolbar"><button data-key-save>Save key</button><button data-key-remove>Remove key</button></div><p data-key-result role="status"></p><p class="notice">Prefer entering keys on the device or over USB. Host Link authenticates commands but does not encrypt Web/BLE payloads. Keys are stored on the device and are not tested online. Upload a completed drive from Logs.</p></section>
  <section data-pane="Stats" hidden><h3>Current / last drive</h3><dl class="details"><div><dt>Suppressed alerts</dt><dd data-suppressed>0</dd></div><div><dt>Dropped / storage errors</dt><dd data-errors>—</dd></div></dl><p>Historical totals are not available in this port.</p></section>
- <section data-pane="Node" hidden><h3>Node</h3><p>External-node pairing and management are not available in this port.</p></section>
+ <section data-pane="Node" hidden><h3>Node mode</h3><p>A dedicated C5 radio mode. Save the local drive and close Wi-Fi before starting; the selected core supplies GPS and stores observations. Use USB or BLE Companion for node control.</p><article><h4><img src="${jcmkLogo}" alt="JUSTCALLMEKOKO" width="40" height="40" style="background:#111;border-radius:6px;vertical-align:middle"> JCMK Dual Band Wardriver</h4><p>Passive 2.4 / 5 GHz · native channel assignments · core persistence receipts</p><div class="toolbar"><button data-node-start>Start JCMK node</button><button data-node-stop>Stop node</button></div><label>Discovered core<select data-node-core></select></label><button data-node-pair>Pair selected core</button><p data-node-status role="status"></p><p data-node-counts></p><p data-node-error role="alert"></p></article><article><h4><img src="${biscuitshopLogo}" alt="Biscuit Shop" width="40" height="40" style="background:#111;border-radius:6px;vertical-align:middle"> Biscuit Ultra / Pro</h4><p>Compatibility pending. The native C5 ESP-NOW assignment contract is not publicly documented. This option does not reconfigure the radio or replace its firmware.</p></article></section>
  <div class="toolbar"><button data-home-back hidden>Home · keep recording</button><button data-close>Close Quartermaster</button></div>`;
  const $=selector=>dialog.querySelector(selector);
  let keyBusy=false,removeArmed=false;
@@ -127,7 +158,7 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  const done=new Promise(resolve=>resolveDone=resolve);
  const message=(text,error=false)=>{$('[data-status]').textContent=text;$('[data-status]').classList.toggle('error',error);};
  const section=name=>{
-  radioSection=name==='Radio';
+  radioSection=name==='Radio';nodeSection=name==='Node';
   for(const item of quartermasterSections)$('[data-pane="'+item+'"]').hidden=item!==name;
   $('[data-home]').hidden=!!name;$('[data-home-back]').hidden=!name;
   if(name==='Logs')logsRequested=true;
@@ -137,6 +168,37 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  };
  for(const name of quartermasterSections)$('[data-nav="'+name+'"]').onclick=()=>section(name);
  $('[data-home-back]').onclick=()=>section(null);
+ let nodeView=null,nodeSignature='',nodeSection=false;
+ const renderNode=view=>{
+  nodeView=view;$('[data-node-status]').textContent=view.message||['Off','Searching','Choose core','Awaiting assignment','Scanning','Stopping','Error','Unavailable'][view.state];
+  $('[data-node-counts]').textContent=`Observed ${view.observed} · Sent ${view.sent} · Saved by core ${view.persisted} · Rejected ${view.rejected} · Dropped ${view.dropped}`;
+  $('[data-node-start]').disabled=!!view.active||active;
+  $('[data-node-stop]').disabled=!view.active||view.owner!==1;
+  $('[data-node-pair]').disabled=view.state!==2||view.owner!==1||!view.cores.length;
+  const signature=JSON.stringify(view.cores);
+  if(signature!==nodeSignature){nodeSignature=signature;const select=$('[data-node-core]');select.replaceChildren();view.cores.forEach((core,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=core.address+' · '+core.rssi+' dBm';select.append(option);});}
+ };
+ const nodeRequest=async(action,value=0)=>{
+  if(busy||closed)return;busy=true;
+  try{const view=await client.node(action,value);if(!closed){renderNode(view);$('[data-node-error]').textContent='';}}
+  catch{if(!closed)$('[data-node-error]').textContent='Node control unavailable. Save the drive, close Wi-Fi, and check ownership.';}finally{busy=false;}
+ };
+ $('[data-node-start]').onclick=()=>nodeRequest(0);
+ $('[data-node-stop]').onclick=()=>nodeRequest(1);
+ $('[data-node-pair]').onclick=()=>nodeRequest(2,Number($('[data-node-core]').value||0));
+ let themeSeen=-1;
+ const renderTheme=view=>{
+  if(themeSeen===view.theme)return;themeSeen=view.theme;
+  $('[data-theme]').value=String(view.theme);
+  const keys=['--qm-bg','--qm-surface','--qm-accent','--qm-text','--qm-muted','--qm-rule'];
+  keys.forEach((key,i)=>{if(view.theme)dialog.style.setProperty(key,THEME_COLORS[view.theme][i]);else dialog.style.removeProperty(key);});
+  dialog.dataset.qmTheme=String(view.theme);
+ };
+ $('[data-theme-save]').onclick=async()=>{
+  if(busy||closed)return;busy=true;
+  try{const view=await client.theme(Number($('[data-theme]').value));if(!closed){renderTheme(view);$('[data-theme-result]').textContent='Theme saved.';}}
+  catch{if(!closed)$('[data-theme-result]').textContent='Theme was not saved. Try again.';}finally{busy=false;}
+ };
  const keyStatus=status=>{
   $('[data-key-status]').textContent=quartermasterKeyLabels.map((name,index)=>name+': '+((status.present&(1<<index))?'saved':'not set')).join(' · ');
   $('[data-key-save]').disabled=$('[data-key-remove]').disabled=keyBusy||!status.available;
@@ -255,7 +317,7 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
  for(const action of Object.keys(quartermasterControls))$('[data-action="'+action+'"]').onclick=()=>request(action);
  const navigate=delta=>{if(!alerts.length)return;const index=Math.max(0,alerts.findIndex(item=>item.id===selectedId));selectedId=alerts[(index+delta+alerts.length)%alerts.length].id;showAlert();};
  $('[data-prev]').onclick=()=>navigate(-1);$('[data-next]').onclick=()=>navigate(1);
- const close=()=>{closing=true;if((!active||owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!radioOwned()&&!busy){dialog.close();return;}message('Saving and releasing receivers before closing…');};
+ const close=()=>{closing=true;if((!active||owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!radioOwned()&&!(nodeView?.active&&nodeView.owner===1)&&!busy){dialog.close();return;}message('Saving and releasing receivers before closing…');};
  $('[data-close]').onclick=close;dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
  const disconnected=()=>{$('[data-key-value]').value='';dialog.close();};link.addEventListener?.('disconnected',disconnected);
  dialog.addEventListener('close',()=>{$('[data-key-value]').value='';closed=true;link.removeEventListener?.('disconnected',disconnected);dialog.remove();resolveDone();},{once:true});
@@ -264,9 +326,12 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
   while(!closed){
    if(!busy){busy=true;
     try{
+     if(closing&&nodeView?.active&&nodeView.owner===1)await client.node(1);
      if(closing&&radioOwned()&&!radioCancelSent){await client.stopRadios();radioCancelSent=true;}
      if(closing&&uploadView?.busy&&uploadView.owner===1&&!uploadCancelSent){await client.upload('cancel');uploadCancelSent=true;}
      const state=closing&&active&&owner===1?await client.control('stop'):await client.status();if(closed)break;
+     if(nodeSection||nodeView?.active||closing){try{const view=await client.status(42);if(!closed)renderNode(view);}catch{if(!closed)$('[data-node-error]').textContent='Node status unavailable.';}}
+     try{const view=await client.status(41);if(!closed)renderTheme(view);}catch{if(!closed)$('[data-theme-result]').textContent='Theme settings unavailable.';}
      const next=[];for(let page=1;page<=state.alert_pages;page++){const alert=await client.status(page);if(alert.id)next.push(alert);}
      const devices=[];for(let index=0;index<state.recent_count;index++){const item=await client.status(9+index);if(item.address)devices.push(item);}
      try{const keys=await client.status(17);if(closed)break;keyStatus(keys);}
@@ -274,7 +339,7 @@ export async function showQuartermaster(link,{wait=ms=>new Promise(resolve=>setT
      try{const upload=await client.status(18);if(!closed){renderUpload(upload);if(logsRequested&&!upload.busy&&!closing){logsRequested=false;renderUpload(await client.upload('list'));}}}catch{if(!closed)$('[data-upload-error]').textContent='Upload status unavailable; recording status remains live.';}
      try{await pollRadios();}catch{if(!closed)$('[data-radio-error]').textContent='Receiver status unavailable; drive status remains live.';}
      if(closed)break;alerts=next;recent=devices;busy=false;render(state);showAlert();showRecent();
-     if(closing&&(!state.active||state.owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!radioOwned()){
+     if(closing&&(!state.active||state.owner!==1)&&!(uploadView?.busy&&uploadView.owner===1)&&!radioOwned()&&!(nodeView?.active&&nodeView.owner===1)){
       if(state.owner===1&&state.storage_errors){closing=false;message('Save incomplete. Review the errors and session files before closing.',true);}
       else{dialog.close();break;}
      }

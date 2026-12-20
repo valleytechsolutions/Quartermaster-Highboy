@@ -370,3 +370,13 @@ See [validation](../../quartermaster/docs/VALIDATION.md),
 must cover both orientations, selected themes, keys, audio, actual GPIO/GPS,
 C5 coexistence, SD failure/recovery, repeated launcher entry/exit, USB/BLE
 Companion cleanup, power behavior and an extended moving capture.
+
+## Themes and node modes
+
+See [themes and native nodes](../../quartermaster/docs/THEMES-NODES.md) for the new Settings palettes,
+native JCMK implementation, branded node menu, transport contracts and acceptance
+checks. Biscuit Ultra/Pro operation is not implemented; its menu reports the
+missing native protocol support. Node mode uses the C5 exclusively and cannot
+run concurrently with the local drive or Wi-Fi upload. Theme changes and ordinary
+menu navigation preserve running captures and alerts. No physical acceptance is
+claimed for these additions.

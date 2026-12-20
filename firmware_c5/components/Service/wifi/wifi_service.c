@@ -201,6 +201,9 @@ static void get_config_defaults(char *out_ssid,
 static esp_err_t configure_radio(void);
 static esp_err_t start_radio(void);
 static atomic_bool s_companion_ap_lease;
+static atomic_bool s_node_lease;
+static wifi_mode_t s_node_previous;
+static bool s_node_started;
 static bool s_companion_ap_ready;
 static bool s_companion_ap_borrowed;
 static bool s_companion_was_active;
@@ -317,6 +320,8 @@ void wifi_service_init(void) {
 }
 
 void wifi_service_deinit(void) {
+  if (atomic_load(&s_node_lease))
+    return;
   ESP_LOGI(TAG, "Starting Wi-Fi deactivation");
   esp_err_t err;
 
@@ -359,6 +364,8 @@ void wifi_service_deinit(void) {
 }
 
 void wifi_service_stop(void) {
+  if (atomic_load(&s_node_lease))
+    return;
   esp_err_t err = esp_wifi_stop();
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Error stopping Wi-Fi: %s", esp_err_to_name(err));
@@ -373,6 +380,8 @@ void wifi_service_stop(void) {
 }
 
 void wifi_service_start(void) {
+  if (atomic_load(&s_node_lease))
+    return;
   if (s_is_active)
     return;
   esp_err_t err = start_radio();
@@ -1135,7 +1144,7 @@ void wifi_service_promiscuous_stop(void) {
 }
 
 bool wifi_service_is_busy(void) {
-  return s_promiscuous_active || ethernet_router_is_active();
+  return s_promiscuous_active || ethernet_router_is_active() || atomic_load(&s_node_lease);
 }
 
 void wifi_service_set_power_save(bool deep) {
@@ -2390,4 +2399,53 @@ static esp_err_t start_radio(void) {
       ESP_LOGE(TAG, "Wi-Fi startup cleanup failed: %s", esp_err_to_name(stop_err));
   }
   return err;
+}
+
+bool wifi_service_node_reserved(void) {
+  return atomic_load(&s_node_lease);
+}
+esp_err_t wifi_service_node_begin(void) {
+  if (!s_mutex || xSemaphoreTake(s_mutex, 0) != pdTRUE)
+    return ESP_ERR_INVALID_STATE;
+  if (s_is_active || s_is_connected || s_promiscuous_active || s_hopper_task_handle ||
+      s_companion_ap_lease || atomic_load(&s_node_lease) || ethernet_router_is_active()) {
+    xSemaphoreGive(s_mutex);
+    return ESP_ERR_INVALID_STATE;
+  }
+  esp_err_t error = esp_wifi_get_mode(&s_node_previous);
+  if (error != ESP_OK) {
+    xSemaphoreGive(s_mutex);
+    return error;
+  }
+  atomic_store(&s_node_lease, true);
+  s_node_started = false;
+  error = esp_wifi_set_mode(WIFI_MODE_STA);
+  if (error == ESP_OK) {
+    error = esp_wifi_start();
+    s_node_started = error == ESP_OK;
+    s_is_active = s_node_started;
+  }
+  if (error == ESP_OK)
+    error = esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO);
+  if (error == ESP_OK)
+    error = esp_wifi_set_channel(6, WIFI_SECOND_CHAN_NONE);
+  /* Failed startup retains the lease until node_end confirms cleanup. */
+  return error;
+}
+esp_err_t wifi_service_node_end(void) {
+  if (!atomic_load(&s_node_lease))
+    return ESP_OK;
+  if (s_node_started) {
+    esp_err_t error = esp_wifi_stop();
+    if (error != ESP_OK)
+      return error;
+    s_node_started = false;
+    s_is_active = false;
+  }
+  esp_err_t error = esp_wifi_set_mode(s_node_previous);
+  if (error != ESP_OK)
+    return error;
+  atomic_store(&s_node_lease, false);
+  xSemaphoreGive(s_mutex);
+  return ESP_OK;
 }
